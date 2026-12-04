@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import "./style.css";
+import "./App.css";
 import {
   BookOpen,
   LayoutDashboard,
@@ -13,29 +14,28 @@ import {
   Trash2,
   Edit3,
   CheckCircle,
-  Clock,
-  BookMarked,
   Menu,
   X,
   GraduationCap,
   AlertCircle,
+  Clock,
   Sun,
   Moon,
+  Receipt,
 } from "lucide-react";
 
 const API = (
   import.meta.env.VITE_API_URL ||
   "https://pageturn-backend-three.vercel.app/api"
-).replace(/\/$/, "");
+).replace(/\/+$/, "");
 
 async function request(path, { token, ...options } = {}) {
   if (!API) {
-    throw new Error(
-      "The API URL is not configured. Set VITE_API_URL in your Vercel frontend project and redeploy.",
-    );
+    throw new Error("API URL is not configured.");
   }
 
   let res;
+
   try {
     res = await fetch(`${API}${path}`, {
       ...options,
@@ -47,14 +47,19 @@ async function request(path, { token, ...options } = {}) {
     });
   } catch {
     throw new Error(
-      `Cannot reach the API at ${API}. Check that the backend is deployed, its URL is correct, and its database is available.`,
+      `Cannot reach the API at ${API}. Check your backend deployment and database.`,
     );
   }
 
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.message || `Request failed (${res.status})`);
+
+  if (!res.ok) {
+    throw new Error(data.message || `Request failed (${res.status})`);
+  }
+
   return data;
 }
+
 const date = (v) =>
   v
     ? new Date(v).toLocaleDateString(undefined, {
@@ -63,7 +68,32 @@ const date = (v) =>
         day: "numeric",
       })
     : "—";
+
 const today = () => new Date().toISOString().slice(0, 10);
+
+const emptyBookForm = {
+  title: "",
+  author: "",
+  isbn: "",
+  category_id: "",
+  publisher: "",
+  published_year: "",
+  total_copies: 1,
+};
+
+const emptyMemberForm = {
+  name: "",
+  email: "",
+  password: "",
+  role: "student",
+};
+
+const emptyIssueForm = {
+  book_id: "",
+  user_id: "",
+  due_date: "",
+};
+
 export default function App() {
   const [session, setSession] = useState(() => {
     try {
@@ -72,69 +102,83 @@ export default function App() {
       return null;
     }
   });
-  const [page, setPage] = useState("dashboard"),
-    [books, setBooks] = useState([]),
-    [members, setMembers] = useState([]),
-    [borrows, setBorrows] = useState([]),
-    [categories, setCategories] = useState([]);
-  const [search, setSearch] = useState(""),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState(""),
-    [notice, setNotice] = useState(""),
-    [mobile, setMobile] = useState(false);
+
+  const [page, setPage] = useState("dashboard");
+  const [books, setBooks] = useState([]);
+  const [members, setMembers] = useState([]);
+  const [borrows, setBorrows] = useState([]);
+  const [fines, setFines] = useState([]);
+  const [categories, setCategories] = useState([]);
+
+  const [search, setSearch] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [mobile, setMobile] = useState(false);
+
   const [theme, setTheme] = useState(
     () => localStorage.getItem("pageTurnTheme") || "light",
   );
+
+  const [login, setLogin] = useState({
+    email: "",
+    password: "",
+  });
+
+  const [modal, setModal] = useState("");
+  const [editing, setEditing] = useState(null);
+
+  const [bookForm, setBookForm] = useState(emptyBookForm);
+  const [memberForm, setMemberForm] = useState(emptyMemberForm);
+  const [issueForm, setIssueForm] = useState(emptyIssueForm);
+
+  const token = session?.token;
+  const role = session?.user?.role;
+
+  const admin = role === "admin";
+  const librarian = role === "librarian";
+  const staff = admin || librarian;
+  const student = role === "student" || role === "member";
+
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem("pageTurnTheme", theme);
   }, [theme]);
-  const [login, setLogin] = useState({ email: "", password: "" }),
-    [modal, setModal] = useState(""),
-    [editing, setEditing] = useState(null);
-  const [bookForm, setBookForm] = useState({
-    title: "",
-    author: "",
-    isbn: "",
-    category_id: "",
-    publisher: "",
-    published_year: "",
-    total_copies: 1,
-  });
-  const [memberForm, setMemberForm] = useState({
-      name: "",
-      email: "",
-      password: "",
-    }),
-    [issueForm, setIssueForm] = useState({
-      book_id: "",
-      user_id: "",
-      due_date: "",
-    });
-  const token = session?.token,
-    admin = session?.user?.role === "admin";
+
   const flash = (msg, isError = false) => {
     setNotice(isError ? "" : msg);
     setError(isError ? msg : "");
+
     setTimeout(() => {
       setNotice("");
       setError("");
     }, 4500);
   };
+
+  // LOAD APPLICATION DATA
   const load = async () => {
     if (!token) return;
+
     setBusy(true);
+
     try {
-      const [b, c, br] = await Promise.all([
+      const [b, c, br, f] = await Promise.all([
         request("/books", { token }),
         request("/books/categories", { token }),
         request("/borrows", { token }),
+        request("/borrows/fines", { token }),
       ]);
+
       setBooks(b);
       setCategories(c);
       setBorrows(br);
-      if (admin) {
-        setMembers(await request("/auth/members", { token }));
+      setFines(f);
+
+      if (staff) {
+        const m = await request("/auth/members", { token });
+        setMembers(m);
+      } else {
+        setMembers([]);
       }
     } catch (e) {
       flash(e.message, true);
@@ -142,19 +186,27 @@ export default function App() {
       setBusy(false);
     }
   };
+
   useEffect(() => {
     if (token) load();
-  }, [token]);
+  }, [token, role]);
+
+  // LOGIN
   const signIn = async (e) => {
     e.preventDefault();
     setBusy(true);
+
     try {
       const s = await request("/auth/login", {
         method: "POST",
         body: JSON.stringify(login),
       });
+
       localStorage.setItem("pageTurnSession", JSON.stringify(s));
       setSession(s);
+      setPage("dashboard");
+      setLogin({ email: "", password: "" });
+
       flash("Welcome back.");
     } catch (e) {
       flash(e.message, true);
@@ -162,13 +214,22 @@ export default function App() {
       setBusy(false);
     }
   };
+
+  // LOGOUT
   const logout = () => {
     localStorage.removeItem("pageTurnSession");
     setSession(null);
     setPage("dashboard");
+    setBooks([]);
+    setMembers([]);
+    setBorrows([]);
+    setFines([]);
   };
+
+  // SAVE BOOK
   const saveBook = async (e) => {
     e.preventDefault();
+
     try {
       const payload = {
         ...bookForm,
@@ -176,82 +237,126 @@ export default function App() {
         published_year: bookForm.published_year || null,
         total_copies: Number(bookForm.total_copies),
       };
+
       await request(editing ? `/books/${editing}` : "/books", {
         token,
         method: editing ? "PUT" : "POST",
         body: JSON.stringify(payload),
       });
+
       setModal("");
       setEditing(null);
-      setBookForm({
-        title: "",
-        author: "",
-        isbn: "",
-        category_id: "",
-        publisher: "",
-        published_year: "",
-        total_copies: 1,
-      });
+      setBookForm(emptyBookForm);
+
       flash(editing ? "Book updated." : "Book added.");
-      load();
+      await load();
     } catch (e) {
       flash(e.message, true);
     }
   };
+
+  // DELETE BOOK
   const deleteBook = async (id) => {
+    if (!admin) return;
+
     if (!confirm("Delete this book?")) return;
+
     try {
-      await request(`/books/${id}`, { token, method: "DELETE" });
+      await request(`/books/${id}`, {
+        token,
+        method: "DELETE",
+      });
+
       flash("Book deleted.");
-      load();
+      await load();
     } catch (e) {
       flash(e.message, true);
     }
   };
+
+  // ADD MEMBER
   const addMember = async (e) => {
     e.preventDefault();
+
+    if (!admin) return;
+
     try {
       await request("/auth/members", {
         token,
         method: "POST",
         body: JSON.stringify(memberForm),
       });
+
       setModal("");
-      setMemberForm({ name: "", email: "", password: "" });
-      flash("Member created.");
-      load();
+      setMemberForm(emptyMemberForm);
+
+      flash("Account created successfully.");
+      await load();
     } catch (e) {
       flash(e.message, true);
     }
   };
+
+  // ISSUE BOOK
   const issue = async (e) => {
     e.preventDefault();
+
+    if (!staff) return;
+
     try {
       await request("/borrows", {
         token,
         method: "POST",
         body: JSON.stringify(issueForm),
       });
+
       setModal("");
-      setIssueForm({ book_id: "", user_id: "", due_date: "" });
+      setIssueForm(emptyIssueForm);
+
       flash("Book issued successfully.");
-      load();
+      await load();
     } catch (e) {
       flash(e.message, true);
     }
   };
+
+  // RETURN BOOK
   const returnBook = async (id) => {
+    if (!staff) return;
+
     try {
       const r = await request(`/borrows/${id}/return`, {
         token,
         method: "PATCH",
       });
+
       flash(r.message);
-      load();
+      await load();
     } catch (e) {
       flash(e.message, true);
     }
   };
+
+  // MARK FINE AS PAID
+  const markFinePaid = async (id) => {
+    if (!staff) return;
+
+    if (!confirm("Mark this fine as paid?")) return;
+
+    try {
+      const result = await request(`/borrows/fines/${id}/paid`, {
+        token,
+        method: "PATCH",
+      });
+
+      flash(result.message);
+      await load();
+    } catch (e) {
+      flash(e.message, true);
+    }
+  };
+
+  // BOOK SEARCH
   const filtered = useMemo(
     () =>
       books.filter((b) =>
@@ -261,9 +366,22 @@ export default function App() {
       ),
     [books, search],
   );
-  const active = borrows.filter((b) => b.status === "issued"),
-    overdue = active.filter((b) => b.overdue_days > 0);
-  if (!session)
+
+  const active = borrows.filter((b) => b.status === "issued");
+  const overdue = active.filter((b) => b.overdue_days > 0);
+
+  const totalFines = fines.reduce((sum, f) => sum + Number(f.amount || 0), 0);
+
+  const unpaidFines = fines
+    .filter((f) => f.status !== "paid")
+    .reduce((sum, f) => sum + Number(f.amount || 0), 0);
+
+  const paidFines = fines
+    .filter((f) => f.status === "paid")
+    .reduce((sum, f) => sum + Number(f.amount || 0), 0);
+
+  // LOGIN SCREEN
+  if (!session) {
     return (
       <main className="login-page">
         <div className="login-art">
@@ -273,6 +391,7 @@ export default function App() {
             </span>{" "}
             PageTurn
           </div>
+
           <div className="art-copy">
             <span className="eyebrow">YOUR LIBRARY, IN ONE PLACE</span>
             <h1>Every great journey starts with a book.</h1>
@@ -281,23 +400,28 @@ export default function App() {
               desk.
             </p>
           </div>
+
           <div className="art-bottom">
             A thoughtful space for curious minds.
           </div>
         </div>
+
         <form className="login-panel" onSubmit={signIn}>
           <div className="mobile-brand">
             <BookOpen /> PageTurn
           </div>
+
           <span className="eyebrow">LIBRARY PORTAL</span>
           <h2>Welcome back</h2>
           <p className="muted">Sign in to manage your library workspace.</p>
+
           {error && (
             <div className="alert error">
               <AlertCircle size={17} />
               {error}
             </div>
           )}
+
           <label>
             Email address
             <input
@@ -308,6 +432,7 @@ export default function App() {
               placeholder="admin@example.com"
             />
           </label>
+
           <label>
             Password
             <input
@@ -318,27 +443,37 @@ export default function App() {
               placeholder="Enter your password"
             />
           </label>
+
           <button className="primary full" disabled={busy}>
             {busy ? "Signing in…" : "Sign in"} <span>→</span>
           </button>
+
           <p className="login-foot">
             Ask your library administrator for an account.
           </p>
         </form>
       </main>
     );
+  }
+
+  // NAVIGATION
   const nav = [
     ["dashboard", "Overview", LayoutDashboard],
     ["books", "Books", Library],
     ...(admin ? [["members", "Members", Users]] : []),
-    ["borrows", "Issue & returns", ArrowLeftRight],
+    ["borrows", staff ? "Issue & returns" : "My borrowing", ArrowLeftRight],
+    ["fines", "Fine Management", Receipt],
   ];
+
   const title = {
     dashboard: "Overview",
     books: "Book collection",
     members: "Library members",
-    borrows: "Issue & returns",
+    borrows: staff ? "Issue & returns" : "My borrowing",
+    fines: "Fine Management",
   }[page];
+
+  // MAIN APPLICATION
   return (
     <div className="app-shell">
       <aside className={`sidebar ${mobile ? "open" : ""}`}>
@@ -348,7 +483,9 @@ export default function App() {
           </span>{" "}
           PageTurn
         </div>
+
         <div className="side-label">WORKSPACE</div>
+
         <nav>
           {nav.map(([id, label, Icon]) => (
             <button
@@ -364,32 +501,46 @@ export default function App() {
             </button>
           ))}
         </nav>
+
         <div className="sidebar-bottom">
           <div className="profile">
             <div className="avatar">
               {session.user.name?.[0]?.toUpperCase()}
             </div>
+
             <div>
               <b>{session.user.name}</b>
-              <small>{admin ? "Administrator" : "Library member"}</small>
+              <small>
+                {admin
+                  ? "Administrator"
+                  : librarian
+                    ? "Librarian"
+                    : student
+                      ? "Student"
+                      : "Member"}
+              </small>
             </div>
           </div>
+
           <button className="logout" onClick={logout}>
             <LogOut size={17} /> Sign out
           </button>
         </div>
       </aside>
+
       <main className="main">
         <header className="topbar">
           <button className="mobile-menu" onClick={() => setMobile(!mobile)}>
             {mobile ? <X /> : <Menu />}
           </button>
+
           <div>
             <div className="crumb">
               PAGE TURN <span>/</span> {title.toUpperCase()}
             </div>
             <h1>{title}</h1>
           </div>
+
           <div className="top-actions">
             <label className="global-search">
               <Search size={16} />
@@ -400,6 +551,7 @@ export default function App() {
                 aria-label="Search books"
               />
             </label>
+
             <button
               className="icon-btn theme-toggle"
               onClick={() => setTheme(theme === "light" ? "dark" : "light")}
@@ -412,6 +564,7 @@ export default function App() {
             >
               {theme === "light" ? <Moon size={17} /> : <Sun size={17} />}
             </button>
+
             <span className="today">
               {new Date().toLocaleDateString(undefined, {
                 weekday: "short",
@@ -419,14 +572,17 @@ export default function App() {
                 day: "numeric",
               })}
             </span>
+
             <button className="icon-btn" onClick={load} title="Refresh">
               <RefreshCw size={17} />
             </button>
+
             <div className="avatar small">
               {session.user.name?.[0]?.toUpperCase()}
             </div>
           </div>
         </header>
+
         {(error || notice) && (
           <div className={`toast ${error ? "error" : ""}`}>
             {error || notice}
@@ -440,11 +596,14 @@ export default function App() {
             </button>
           </div>
         )}
+
+        {/* DASHBOARD */}
         {page === "dashboard" && (
           <>
             <div className="welcome">
               <div>
                 <span className="eyebrow">LIBRARY SNAPSHOT</span>
+
                 <h2>
                   Good{" "}
                   {new Date().getHours() < 12
@@ -454,15 +613,18 @@ export default function App() {
                       : "evening"}
                   , {session.user.name.split(" ")[0]}.
                 </h2>
+
                 <p>Here’s what’s happening in your library today.</p>
               </div>
+
               <div className="welcome-mark">
                 <GraduationCap size={40} />
               </div>
             </div>
+
             <div className="stats">
               <Stat
-                icon="fa-book-open"
+                icon={BookOpen}
                 label="Total books"
                 value={books.reduce(
                   (n, b) => n + Number(b.total_copies || 0),
@@ -470,25 +632,35 @@ export default function App() {
                 )}
                 tone="blue"
               />
+
               <Stat
-                icon="fa-arrow-right-arrow-left"
+                icon={ArrowLeftRight}
                 label="Issued books"
                 value={active.length}
                 tone="orange"
               />
+
+              {staff && (
+                <Stat
+                  icon={Users}
+                  label="Members"
+                  value={
+                    members.filter((m) =>
+                      ["member", "student"].includes(m.role),
+                    ).length
+                  }
+                  tone="purple"
+                />
+              )}
+
               <Stat
-                icon="fa-users"
-                label="Members"
-                value={members.length}
-                tone="purple"
-              />
-              <Stat
-                icon="fa-clock"
+                icon={Clock}
                 label="Overdue books"
                 value={overdue.length}
                 tone="red"
               />
             </div>
+
             <div className="content-grid">
               <section className="panel">
                 <div className="panel-head">
@@ -496,6 +668,7 @@ export default function App() {
                     <h3>Recent lending activity</h3>
                     <p>Latest books issued and returned</p>
                   </div>
+
                   <button
                     className="text-btn"
                     onClick={() => setPage("borrows")}
@@ -503,12 +676,15 @@ export default function App() {
                     View all →
                   </button>
                 </div>
+
                 <BorrowTable
                   rows={borrows.slice(0, 5)}
+                  staff={staff}
                   admin={admin}
                   onReturn={returnBook}
                 />
               </section>
+
               <section className="panel quick-panel">
                 <div className="panel-head">
                   <div>
@@ -516,33 +692,29 @@ export default function App() {
                     <p>Common library tasks</p>
                   </div>
                 </div>
-                {admin ? (
+
+                {staff ? (
                   <>
                     <button
                       className="quick-action"
                       onClick={() => {
                         setEditing(null);
-                        setBookForm({
-                          title: "",
-                          author: "",
-                          isbn: "",
-                          category_id: "",
-                          publisher: "",
-                          published_year: "",
-                          total_copies: 1,
-                        });
+                        setBookForm(emptyBookForm);
                         setModal("book");
                       }}
                     >
                       <span className="quick-icon blue">
                         <Plus />
                       </span>
+
                       <span>
                         <b>Add a new book</b>
                         <small>Add a title to your collection</small>
                       </span>
+
                       <span className="arrow">→</span>
                     </button>
+
                     <button
                       className="quick-action"
                       onClick={() => setModal("issue")}
@@ -550,25 +722,35 @@ export default function App() {
                       <span className="quick-icon purple">
                         <ArrowLeftRight />
                       </span>
+
                       <span>
                         <b>Issue a book</b>
-                        <small>Lend a copy to a member</small>
+                        <small>Lend a copy to a student</small>
                       </span>
+
                       <span className="arrow">→</span>
                     </button>
-                    <button
-                      className="quick-action"
-                      onClick={() => setModal("member")}
-                    >
-                      <span className="quick-icon green">
-                        <Users />
-                      </span>
-                      <span>
-                        <b>Add a member</b>
-                        <small>Create a library account</small>
-                      </span>
-                      <span className="arrow">→</span>
-                    </button>
+
+                    {admin && (
+                      <button
+                        className="quick-action"
+                        onClick={() => {
+                          setMemberForm(emptyMemberForm);
+                          setModal("member");
+                        }}
+                      >
+                        <span className="quick-icon green">
+                          <Users />
+                        </span>
+
+                        <span>
+                          <b>Create an account</b>
+                          <small>Add a student or librarian</small>
+                        </span>
+
+                        <span className="arrow">→</span>
+                      </button>
+                    )}
                   </>
                 ) : (
                   <button
@@ -578,28 +760,34 @@ export default function App() {
                     <span className="quick-icon blue">
                       <Search />
                     </span>
+
                     <span>
                       <b>Explore books</b>
                       <small>Browse the library collection</small>
                     </span>
+
                     <span className="arrow">→</span>
                   </button>
                 )}
               </section>
             </div>
+
             <section className="panel table-panel">
               <div className="panel-head">
                 <div>
                   <h3>Recently added books</h3>
                   <p>Your latest additions to the collection</p>
                 </div>
+
                 <button className="text-btn" onClick={() => setPage("books")}>
                   Browse collection →
                 </button>
               </div>
+
               <BookTable
                 rows={books.slice(0, 5)}
                 admin={admin}
+                staff={staff}
                 onEdit={(b) => {
                   setEditing(b.id);
                   setBookForm({
@@ -614,6 +802,8 @@ export default function App() {
             </section>
           </>
         )}
+
+        {/* BOOKS */}
         {page === "books" && (
           <section className="panel page-panel">
             <div className="panel-head">
@@ -621,22 +811,16 @@ export default function App() {
                 <h3>
                   All books <span className="count">{books.length}</span>
                 </h3>
+
                 <p>Search and manage the library collection.</p>
               </div>
-              {admin && (
+
+              {staff && (
                 <button
                   className="primary"
                   onClick={() => {
                     setEditing(null);
-                    setBookForm({
-                      title: "",
-                      author: "",
-                      isbn: "",
-                      category_id: "",
-                      publisher: "",
-                      published_year: "",
-                      total_copies: 1,
-                    });
+                    setBookForm(emptyBookForm);
                     setModal("book");
                   }}
                 >
@@ -644,17 +828,21 @@ export default function App() {
                 </button>
               )}
             </div>
+
             <div className="searchbox">
               <Search size={17} />
+
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search by title, author or ISBN…"
               />
             </div>
+
             <BookTable
               rows={filtered}
               admin={admin}
+              staff={staff}
               onEdit={(b) => {
                 setEditing(b.id);
                 setBookForm({
@@ -668,76 +856,220 @@ export default function App() {
             />
           </section>
         )}
+
+        {/* MEMBERS - ADMIN ONLY */}
         {page === "members" && admin && (
           <section className="panel page-panel">
             <div className="panel-head">
               <div>
                 <h3>
-                  Members <span className="count">{members.length}</span>
+                  Accounts <span className="count">{members.length}</span>
                 </h3>
-                <p>People registered with your library.</p>
+
+                <p>Students and librarians registered with your library.</p>
               </div>
-              <button className="primary" onClick={() => setModal("member")}>
-                <Plus size={17} /> Add member
+
+              <button
+                className="primary"
+                onClick={() => {
+                  setMemberForm(emptyMemberForm);
+                  setModal("member");
+                }}
+              >
+                <Plus size={17} /> Create account
               </button>
             </div>
+
             <div className="table-wrap">
               <table>
                 <thead>
                   <tr>
-                    <th>MEMBER</th>
+                    <th>NAME</th>
                     <th>EMAIL</th>
+                    <th>ROLE</th>
                     <th>JOINED</th>
                   </tr>
                 </thead>
+
                 <tbody>
                   {members.map((m) => (
                     <tr key={m.id}>
                       <td>
                         <div className="person">
-                          <span className="avatar pale">{m.name[0]}</span>
+                          <span className="avatar pale">
+                            {m.name?.[0]?.toUpperCase()}
+                          </span>
                           <b>{m.name}</b>
                         </div>
                       </td>
+
                       <td>{m.email}</td>
+
+                      <td>
+                        <span className="status issued">
+                          {m.role === "librarian" ? "Librarian" : "Student"}
+                        </span>
+                      </td>
+
                       <td>{date(m.created_at)}</td>
                     </tr>
                   ))}
-                  {!members.length && <Empty cols={3} />}
+
+                  {!members.length && <Empty cols={4} />}
                 </tbody>
               </table>
             </div>
           </section>
         )}
+
+        {/* BORROWING */}
         {page === "borrows" && (
           <section className="panel page-panel">
             <div className="panel-head">
               <div>
                 <h3>
-                  {admin ? "Issue & return register" : "My borrowed books"}{" "}
+                  {staff ? "Issue & return register" : "My borrowed books"}{" "}
                   <span className="count">{borrows.length}</span>
                 </h3>
+
                 <p>
-                  {admin
+                  {staff
                     ? "Track loans, due dates and returns."
                     : "Your current and previous loans."}
                 </p>
               </div>
-              {admin && (
+
+              {staff && (
                 <button className="primary" onClick={() => setModal("issue")}>
                   <Plus size={17} /> Issue book
                 </button>
               )}
             </div>
-            <BorrowTable rows={borrows} admin={admin} onReturn={returnBook} />
+
+            <BorrowTable
+              rows={borrows}
+              admin={admin}
+              staff={staff}
+              onReturn={returnBook}
+            />
           </section>
         )}
+
+        {/* FINE MANAGEMENT */}
+        {page === "fines" && (
+          <>
+            <div className="stats">
+              <Stat
+                icon={Receipt}
+                label="Total fines"
+                value={`₹${totalFines.toFixed(2)}`}
+                tone="blue"
+              />
+
+              <Stat
+                icon={Clock}
+                label="Unpaid fines"
+                value={`₹${unpaidFines.toFixed(2)}`}
+                tone="red"
+              />
+
+              <Stat
+                icon={CheckCircle}
+                label="Paid fines"
+                value={`₹${paidFines.toFixed(2)}`}
+                tone="green"
+              />
+            </div>
+
+            <section className="panel page-panel">
+              <div className="panel-head">
+                <div>
+                  <h3>
+                    Fine records <span className="count">{fines.length}</span>
+                  </h3>
+
+                  <p>Track overdue fines and payment status.</p>
+                </div>
+              </div>
+
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>BOOK</th>
+                      <th>MEMBER</th>
+                      <th>FINE AMOUNT</th>
+                      <th>STATUS</th>
+                      {staff && <th>ACTION</th>}
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {fines.map((f) => (
+                      <tr key={f.fine_id}>
+                        <td>
+                          <div className="book-cell">
+                            <span className="book-cover">
+                              <BookOpen size={18} />
+                            </span>
+
+                            <b>{f.book_title}</b>
+                          </div>
+                        </td>
+
+                        <td>
+                          <b>{f.member_name}</b>
+                          <small className="subline">{f.member_email}</small>
+                        </td>
+
+                        <td>
+                          <strong>₹{Number(f.amount).toFixed(2)}</strong>
+                        </td>
+
+                        <td>
+                          <span
+                            className={`status ${
+                              f.status === "paid" ? "returned" : "overdue"
+                            }`}
+                          >
+                            {f.status === "paid" ? "Paid" : "Unpaid"}
+                          </span>
+                        </td>
+
+                        {staff && (
+                          <td>
+                            {f.status !== "paid" ? (
+                              <button
+                                className="return-btn"
+                                onClick={() => markFinePaid(f.fine_id)}
+                              >
+                                <CheckCircle size={15} />
+                                Mark as Paid
+                              </button>
+                            ) : (
+                              <span className="muted">Completed</span>
+                            )}
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+
+                    {!fines.length && <Empty cols={staff ? 5 : 4} />}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </>
+        )}
+
         {busy && (
           <div className="loading">
             <span className="spinner" /> Updating library data…
           </div>
         )}
       </main>
+
+      {/* MODALS */}
       {modal && (
         <div
           className="modal-backdrop"
@@ -749,20 +1081,24 @@ export default function App() {
             <div className="modal-head">
               <div>
                 <span className="eyebrow">LIBRARY MANAGEMENT</span>
+
                 <h2>
                   {modal === "book"
                     ? editing
                       ? "Edit book"
                       : "Add a book"
                     : modal === "member"
-                      ? "Add a member"
+                      ? "Create account"
                       : "Issue a book"}
                 </h2>
               </div>
+
               <button className="icon-btn" onClick={() => setModal("")}>
                 <X />
               </button>
             </div>
+
+            {/* BOOK FORM */}
             {modal === "book" && (
               <form onSubmit={saveBook}>
                 <div className="form-grid">
@@ -772,29 +1108,41 @@ export default function App() {
                       required
                       value={bookForm.title}
                       onChange={(e) =>
-                        setBookForm({ ...bookForm, title: e.target.value })
+                        setBookForm({
+                          ...bookForm,
+                          title: e.target.value,
+                        })
                       }
                     />
                   </label>
+
                   <label>
                     Author
                     <input
                       required
                       value={bookForm.author}
                       onChange={(e) =>
-                        setBookForm({ ...bookForm, author: e.target.value })
+                        setBookForm({
+                          ...bookForm,
+                          author: e.target.value,
+                        })
                       }
                     />
                   </label>
+
                   <label>
                     ISBN
                     <input
                       value={bookForm.isbn || ""}
                       onChange={(e) =>
-                        setBookForm({ ...bookForm, isbn: e.target.value })
+                        setBookForm({
+                          ...bookForm,
+                          isbn: e.target.value,
+                        })
                       }
                     />
                   </label>
+
                   <label>
                     Category
                     <select
@@ -807,6 +1155,7 @@ export default function App() {
                       }
                     >
                       <option value="">Uncategorised</option>
+
                       {categories.map((c) => (
                         <option value={c.id} key={c.id}>
                           {c.name}
@@ -814,15 +1163,20 @@ export default function App() {
                       ))}
                     </select>
                   </label>
+
                   <label>
                     Publisher
                     <input
                       value={bookForm.publisher || ""}
                       onChange={(e) =>
-                        setBookForm({ ...bookForm, publisher: e.target.value })
+                        setBookForm({
+                          ...bookForm,
+                          publisher: e.target.value,
+                        })
                       }
                     />
                   </label>
+
                   <label>
                     Published year
                     <input
@@ -838,6 +1192,7 @@ export default function App() {
                       }
                     />
                   </label>
+
                   <label>
                     Total copies
                     <input
@@ -854,6 +1209,7 @@ export default function App() {
                     />
                   </label>
                 </div>
+
                 <div className="modal-actions">
                   <button
                     type="button"
@@ -862,13 +1218,16 @@ export default function App() {
                   >
                     Cancel
                   </button>
+
                   <button className="primary">
                     {editing ? "Save changes" : "Add book"}
                   </button>
                 </div>
               </form>
             )}
-            {modal === "member" && (
+
+            {/* ACCOUNT FORM */}
+            {modal === "member" && admin && (
               <form onSubmit={addMember}>
                 <label>
                   Full name
@@ -876,10 +1235,14 @@ export default function App() {
                     required
                     value={memberForm.name}
                     onChange={(e) =>
-                      setMemberForm({ ...memberForm, name: e.target.value })
+                      setMemberForm({
+                        ...memberForm,
+                        name: e.target.value,
+                      })
                     }
                   />
                 </label>
+
                 <label>
                   Email address
                   <input
@@ -887,10 +1250,30 @@ export default function App() {
                     required
                     value={memberForm.email}
                     onChange={(e) =>
-                      setMemberForm({ ...memberForm, email: e.target.value })
+                      setMemberForm({
+                        ...memberForm,
+                        email: e.target.value,
+                      })
                     }
                   />
                 </label>
+
+                <label>
+                  Account role
+                  <select
+                    value={memberForm.role}
+                    onChange={(e) =>
+                      setMemberForm({
+                        ...memberForm,
+                        role: e.target.value,
+                      })
+                    }
+                  >
+                    <option value="student">Student</option>
+                    <option value="librarian">Librarian</option>
+                  </select>
+                </label>
+
                 <label>
                   Temporary password
                   <input
@@ -899,13 +1282,17 @@ export default function App() {
                     required
                     value={memberForm.password}
                     onChange={(e) =>
-                      setMemberForm({ ...memberForm, password: e.target.value })
+                      setMemberForm({
+                        ...memberForm,
+                        password: e.target.value,
+                      })
                     }
                   />
                   <small className="hint">
-                    At least 8 characters. Share this securely with the member.
+                    At least 8 characters. Share this securely with the user.
                   </small>
                 </label>
+
                 <div className="modal-actions">
                   <button
                     type="button"
@@ -914,11 +1301,14 @@ export default function App() {
                   >
                     Cancel
                   </button>
-                  <button className="primary">Create member</button>
+
+                  <button className="primary">Create account</button>
                 </div>
               </form>
             )}
-            {modal === "issue" && (
+
+            {/* ISSUE FORM */}
+            {modal === "issue" && staff && (
               <form onSubmit={issue}>
                 <label>
                   Select book
@@ -926,12 +1316,16 @@ export default function App() {
                     required
                     value={issueForm.book_id}
                     onChange={(e) =>
-                      setIssueForm({ ...issueForm, book_id: e.target.value })
+                      setIssueForm({
+                        ...issueForm,
+                        book_id: e.target.value,
+                      })
                     }
                   >
                     <option value="">Choose an available book</option>
+
                     {books
-                      .filter((b) => b.available_copies > 0)
+                      .filter((b) => Number(b.available_copies) > 0)
                       .map((b) => (
                         <option key={b.id} value={b.id}>
                           {b.title} — {b.available_copies} available
@@ -939,23 +1333,31 @@ export default function App() {
                       ))}
                   </select>
                 </label>
+
                 <label>
-                  Select member
+                  Select student
                   <select
                     required
                     value={issueForm.user_id}
                     onChange={(e) =>
-                      setIssueForm({ ...issueForm, user_id: e.target.value })
+                      setIssueForm({
+                        ...issueForm,
+                        user_id: e.target.value,
+                      })
                     }
                   >
-                    <option value="">Choose a member</option>
-                    {members.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name} ({m.email})
-                      </option>
-                    ))}
+                    <option value="">Choose a student</option>
+
+                    {members
+                      .filter((m) => ["member", "student"].includes(m.role))
+                      .map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name} ({m.email})
+                        </option>
+                      ))}
                   </select>
                 </label>
+
                 <label>
                   Due date
                   <input
@@ -964,10 +1366,14 @@ export default function App() {
                     min={today()}
                     value={issueForm.due_date}
                     onChange={(e) =>
-                      setIssueForm({ ...issueForm, due_date: e.target.value })
+                      setIssueForm({
+                        ...issueForm,
+                        due_date: e.target.value,
+                      })
                     }
                   />
                 </label>
+
                 <div className="modal-actions">
                   <button
                     type="button"
@@ -976,6 +1382,7 @@ export default function App() {
                   >
                     Cancel
                   </button>
+
                   <button className="primary">Confirm issue</button>
                 </div>
               </form>
@@ -986,12 +1393,15 @@ export default function App() {
     </div>
   );
 }
-function Stat({ icon, label, value, tone }) {
+
+// STATISTICS CARD
+function Stat({ icon: Icon, label, value, tone }) {
   return (
     <div className="stat-card">
       <span className={`stat-icon ${tone}`}>
-        <i className={`fa-solid ${icon}`} aria-hidden="true" />
+        <Icon size={19} aria-hidden="true" />
       </span>
+
       <div>
         <span>{label}</span>
         <strong>{value}</strong>
@@ -999,6 +1409,8 @@ function Stat({ icon, label, value, tone }) {
     </div>
   );
 }
+
+// EMPTY TABLE
 function Empty({ cols }) {
   return (
     <tr>
@@ -1006,13 +1418,16 @@ function Empty({ cols }) {
         <span className="empty-icon">
           <BookOpen size={22} />
         </span>
+
         <b>No records found</b>
         <small>There is nothing to display here yet.</small>
       </td>
     </tr>
   );
 }
-function BookTable({ rows, admin, onEdit, onDelete }) {
+
+// BOOK TABLE
+function BookTable({ rows, admin, staff, onEdit, onDelete }) {
   return (
     <div className="table-wrap">
       <table>
@@ -1022,9 +1437,10 @@ function BookTable({ rows, admin, onEdit, onDelete }) {
             <th>AUTHOR</th>
             <th>CATEGORY</th>
             <th>AVAILABILITY</th>
-            {admin && <th>ACTIONS</th>}
+            {staff && <th>ACTIONS</th>}
           </tr>
         </thead>
+
         <tbody>
           {rows.map((b) => (
             <tr key={b.id}>
@@ -1033,55 +1449,68 @@ function BookTable({ rows, admin, onEdit, onDelete }) {
                   <span className="book-cover">
                     <BookOpen size={18} />
                   </span>
+
                   <span>
                     <b>{b.title}</b>
                     <small>{b.isbn || "ISBN not added"}</small>
                   </span>
                 </div>
               </td>
+
               <td>{b.author}</td>
               <td>{b.category || "Other"}</td>
+
               <td>
                 <span
-                  className={`status ${b.available_copies > 0 ? "available" : "unavailable"}`}
+                  className={`status ${
+                    b.available_copies > 0 ? "available" : "unavailable"
+                  }`}
                 >
                   {b.available_copies} / {b.total_copies} available
                 </span>
               </td>
-              {admin && (
+
+              {staff && (
                 <td>
                   <div className="actions">
                     <button title="Edit" onClick={() => onEdit(b)}>
                       <Edit3 size={16} />
                     </button>
-                    <button title="Delete" onClick={() => onDelete(b.id)}>
-                      <Trash2 size={16} />
-                    </button>
+
+                    {admin && (
+                      <button title="Delete" onClick={() => onDelete(b.id)}>
+                        <Trash2 size={16} />
+                      </button>
+                    )}
                   </div>
                 </td>
               )}
             </tr>
           ))}
-          {!rows.length && <Empty cols={admin ? 5 : 4} />}
+
+          {!rows.length && <Empty cols={staff ? 5 : 4} />}
         </tbody>
       </table>
     </div>
   );
 }
-function BorrowTable({ rows, admin, onReturn }) {
+
+// BORROWING TABLE
+function BorrowTable({ rows, admin, staff, onReturn }) {
   return (
     <div className="table-wrap">
       <table>
         <thead>
           <tr>
             <th>BOOK</th>
-            {admin && <th>MEMBER</th>}
+            {staff && <th>MEMBER</th>}
             <th>ISSUED</th>
             <th>DUE DATE</th>
             <th>STATUS</th>
-            {admin && <th>ACTION</th>}
+            {staff && <th>ACTION</th>}
           </tr>
         </thead>
+
         <tbody>
           {rows.map((r) => (
             <tr key={r.id}>
@@ -1090,23 +1519,34 @@ function BorrowTable({ rows, admin, onReturn }) {
                   <span className="book-cover">
                     <BookOpen size={18} />
                   </span>
+
                   <span>
                     <b>{r.book_title}</b>
                     <small>{r.author}</small>
                   </span>
                 </div>
               </td>
-              {admin && (
+
+              {staff && (
                 <td>
                   <span className="member-name">{r.member_name}</span>
+
                   <small className="subline">{r.member_email}</small>
                 </td>
               )}
+
               <td>{date(r.issue_date)}</td>
               <td>{date(r.due_date)}</td>
+
               <td>
                 <span
-                  className={`status ${r.status === "returned" ? "returned" : r.overdue_days > 0 ? "overdue" : "issued"}`}
+                  className={`status ${
+                    r.status === "returned"
+                      ? "returned"
+                      : r.overdue_days > 0
+                        ? "overdue"
+                        : "issued"
+                  }`}
                 >
                   {r.status === "returned"
                     ? "Returned"
@@ -1115,7 +1555,8 @@ function BorrowTable({ rows, admin, onReturn }) {
                       : "Issued"}
                 </span>
               </td>
-              {admin && (
+
+              {staff && (
                 <td>
                   {r.status === "issued" ? (
                     <button
@@ -1131,7 +1572,8 @@ function BorrowTable({ rows, admin, onReturn }) {
               )}
             </tr>
           ))}
-          {!rows.length && <Empty cols={admin ? 6 : 4} />}
+
+          {!rows.length && <Empty cols={staff ? 6 : 4} />}
         </tbody>
       </table>
     </div>
