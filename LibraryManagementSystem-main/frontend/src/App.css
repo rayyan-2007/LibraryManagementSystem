@@ -1411,3 +1411,15 @@ body {
 .alert {
   text-align: left;
 }
+
+/* Stronger centering for the login panel (wins over earlier rules) */
+.login-panel .eyebrow,
+.login-panel h2,
+.login-panel .muted,
+.login-panel .login-foot {
+  display: block;
+  width: 100%;
+  max-width: 440px;
+  margin-inline: auto;
+  text-align: center;
+}
