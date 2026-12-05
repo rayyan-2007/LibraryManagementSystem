@@ -2582,3 +2582,39 @@ tbody tr:hover .empty,
     width: 100%;
   }
 }
+
+.fine-live {
+  margin-top: 6px;
+  color: var(--bad);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+/* =========================================================
+   EXPORT BUTTONS
+   ========================================================= */
+.export-btns {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.export-btns .secondary {
+  padding: 0 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.export-btns .secondary:hover {
+  color: var(--primary);
+  border-color: var(--primary);
+  box-shadow: 0 8px 22px -8px var(--glow-green);
+}
+
+@media (max-width: 520px) {
+  .export-btns {
+    margin-left: 0;
+  }
+}

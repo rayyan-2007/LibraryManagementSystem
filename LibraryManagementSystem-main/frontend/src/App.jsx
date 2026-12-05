@@ -24,6 +24,8 @@ import {
   Receipt,
   User,
   KeyRound,
+  Download,
+  FileText,
 } from "lucide-react";
 
 const API = (
@@ -121,6 +123,93 @@ const loanState = (r) => {
   return { cls: "issued", label: "Issued" };
 };
 
+// ---------- EXPORT HELPERS ----------
+const isoDate = (v) => (v ? new Date(v).toLocaleDateString("en-CA") : "");
+
+const escapeHtml = (v) =>
+  String(v ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+
+// Download a CSV file (opens in Excel / Google Sheets)
+function downloadCSV(filename, headers, rows) {
+  const cell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const text = [headers, ...rows]
+    .map((r) => r.map(cell).join(","))
+    .join("\r\n");
+
+  // \uFEFF makes Excel show the ₹ sign correctly
+  const blob = new Blob(["\uFEFF" + text], {
+    type: "text/csv;charset=utf-8",
+  });
+
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+// Open a clean print page. The user chooses "Save as PDF".
+function printPDF(title, summary, headers, rows) {
+  const w = window.open("", "_blank");
+  if (!w) return false;
+
+  const head = headers.map((h) => `<th>${escapeHtml(h)}</th>`).join("");
+  const body = rows
+    .map(
+      (r) => `<tr>${r.map((c) => `<td>${escapeHtml(c)}</td>`).join("")}</tr>`,
+    )
+    .join("");
+
+  w.document.write(`<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>${escapeHtml(title)}</title>
+<style>
+  @page { size: A4 landscape; margin: 14mm; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #12231b; }
+  .top { display: flex; justify-content: space-between; align-items: flex-end;
+         border-bottom: 3px solid #1f7a5a; padding-bottom: 10px; margin-bottom: 14px; }
+  h1 { margin: 0; font-size: 22px; }
+  .brand { color: #1f7a5a; font-weight: 700; font-size: 13px; letter-spacing: 1px; }
+  .meta { color: #536559; font-size: 12px; margin-bottom: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 11px; }
+  th { background: #1f7a5a; color: #fff; text-align: left; padding: 8px; }
+  td { padding: 7px 8px; border-bottom: 1px solid #dfe8e2; }
+  tr:nth-child(even) td { background: #f3f8f5; }
+  th, td { overflow-wrap: anywhere; }
+  tr { page-break-inside: avoid; }
+  .foot { margin-top: 14px; color: #82938a; font-size: 10px; }
+</style>
+</head>
+<body>
+  <div class="top">
+    <div>
+      <div class="brand">PAGETURN LIBRARY</div>
+      <h1>${escapeHtml(title)}</h1>
+    </div>
+    <div class="meta">Generated ${new Date().toLocaleString()}</div>
+  </div>
+  <div class="meta">${escapeHtml(summary)}</div>
+  <table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>
+  <div class="foot">PageTurn Library Management System</div>
+</body>
+</html>`);
+
+  w.document.close();
+  w.focus();
+  setTimeout(() => w.print(), 400);
+  return true;
+}
+
 const PAGE_SIZE = 10;
 
 const emptyBookForm = {
@@ -167,6 +256,7 @@ export default function App() {
   const [borrows, setBorrows] = useState([]);
   const [fines, setFines] = useState([]);
   const [categories, setCategories] = useState([]);
+  const [fineRule, setFineRule] = useState(null);
 
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
@@ -240,13 +330,16 @@ export default function App() {
     setBusy(true);
 
     try {
-      const [b, c, br, f] = await Promise.all([
+      const [b, c, br, f, rule] = await Promise.all([
         request("/books", { token }),
         request("/books/categories", { token }),
         request("/borrows", { token }),
         request("/borrows/fines", { token }),
+        // optional: do not break the page if the backend is older
+        request("/borrows/fine-rule", { token }).catch(() => null),
       ]);
 
+      setFineRule(rule);
       setBooks(b);
       setCategories(c);
       setBorrows(br);
@@ -525,6 +618,115 @@ export default function App() {
 
   const active = borrows.filter((b) => b.status === "issued");
   const overdue = active.filter((b) => b.overdue_days > 0);
+
+  // fines still growing: books that are late and not returned yet
+  const accruing = overdue.reduce(
+    (n, b) => n + Number(b.fine_estimate || 0),
+    0,
+  );
+
+  const ruleText = fineRule
+    ? `₹${fineRule.per_day} per overdue day${
+        fineRule.max > 0 ? `, maximum ₹${fineRule.max} per book` : ""
+      }`
+    : "";
+
+  // EXPORT (CSV or PDF)
+  const doExport = (type, name, title, summary, headers, rows) => {
+    if (!rows.length) {
+      flash("There is nothing to export yet.", true);
+      return;
+    }
+
+    if (type === "csv") {
+      downloadCSV(`pageturn-${name}-${today()}.csv`, headers, rows);
+      flash("CSV file downloaded.");
+    } else if (!printPDF(title, summary, headers, rows)) {
+      flash("Please allow pop-ups to export the PDF.", true);
+    }
+  };
+
+  const exportBooks = (type) =>
+    doExport(
+      type,
+      "books",
+      "Book collection",
+      `${filtered.length} book(s)${filtersActive ? " (filtered list)" : ""}`,
+      [
+        "Title",
+        "Author",
+        "ISBN",
+        "Category",
+        "Publisher",
+        "Year",
+        "Total copies",
+        "Available",
+      ],
+      filtered.map((b) => [
+        b.title,
+        b.author,
+        b.isbn || "",
+        b.category || "Other",
+        b.publisher || "",
+        b.published_year || "",
+        b.total_copies,
+        b.available_copies,
+      ]),
+    );
+
+  const exportBorrows = (type) =>
+    doExport(
+      type,
+      "borrowing",
+      staff ? "Issue and return register" : "My borrowing history",
+      `${borrows.length} record(s)`,
+      [
+        "Book",
+        "Author",
+        ...(staff ? ["Member", "Email"] : []),
+        "Issued",
+        "Due date",
+        "Returned",
+        "Status",
+        "Fine so far (INR)",
+      ],
+      borrows.map((r) => [
+        r.book_title,
+        r.author,
+        ...(staff ? [r.member_name, r.member_email] : []),
+        isoDate(r.issue_date),
+        isoDate(r.due_date),
+        isoDate(r.return_date),
+        loanState(r).label,
+        r.status === "issued" ? Number(r.fine_estimate || 0).toFixed(2) : "",
+      ]),
+    );
+
+  const exportFines = (type) =>
+    doExport(
+      type,
+      "fines",
+      "Fine report",
+      `${fines.length} fine(s) | Total INR ${totalFines.toFixed(2)} | Unpaid INR ${unpaidFines.toFixed(2)} | Paid INR ${paidFines.toFixed(2)}`,
+      [
+        "Book",
+        "Member",
+        "Email",
+        "Amount (INR)",
+        "Status",
+        "Due date",
+        "Returned",
+      ],
+      fines.map((f) => [
+        f.book_title,
+        f.member_name,
+        f.member_email,
+        Number(f.amount).toFixed(2),
+        f.status === "paid" ? "Paid" : "Unpaid",
+        isoDate(f.due_date),
+        isoDate(f.return_date),
+      ]),
+    );
 
   // books due in the next 2 days (not late yet)
   const dueSoon = active.filter((b) => {
@@ -1040,6 +1242,8 @@ export default function App() {
                 <p>Search and manage the library collection.</p>
               </div>
 
+              <ExportButtons onExport={exportBooks} />
+
               {staff && (
                 <button
                   className="primary"
@@ -1232,6 +1436,8 @@ export default function App() {
                 </p>
               </div>
 
+              <ExportButtons onExport={exportBorrows} />
+
               {staff && (
                 <button className="primary" onClick={() => setModal("issue")}>
                   <Plus size={17} /> Issue book
@@ -1360,6 +1566,13 @@ export default function App() {
                 value={`₹${paidFines.toFixed(2)}`}
                 tone="green"
               />
+
+              <Stat
+                icon={AlertCircle}
+                label="Growing now"
+                value={`₹${accruing.toFixed(2)}`}
+                tone="orange"
+              />
             </div>
 
             <section className="panel page-panel">
@@ -1369,8 +1582,14 @@ export default function App() {
                     Fine records <span className="count">{fines.length}</span>
                   </h3>
 
-                  <p>Track overdue fines and payment status.</p>
+                  <p>
+                    {ruleText
+                      ? `Fine rule: ${ruleText}.`
+                      : "Track overdue fines and payment status."}
+                  </p>
                 </div>
+
+                <ExportButtons onExport={exportFines} />
               </div>
 
               <div className="table-wrap">
@@ -1898,6 +2117,9 @@ export default function App() {
                       })
                     }
                   />
+                  {fineRule && (
+                    <small className="hint">Late fee: {ruleText}.</small>
+                  )}
                 </label>
 
                 <div className="modal-actions">
@@ -2119,6 +2341,31 @@ function Charts({ books, borrows }) {
   );
 }
 
+// EXPORT BUTTONS
+function ExportButtons({ onExport }) {
+  return (
+    <div className="export-btns">
+      <button
+        type="button"
+        className="secondary"
+        title="Download as CSV (Excel)"
+        onClick={() => onExport("csv")}
+      >
+        <Download size={15} /> CSV
+      </button>
+
+      <button
+        type="button"
+        className="secondary"
+        title="Save as PDF"
+        onClick={() => onExport("pdf")}
+      >
+        <FileText size={15} /> PDF
+      </button>
+    </div>
+  );
+}
+
 // PAGINATION
 function Pagination({ page, totalPages, total, onChange }) {
   if (total === 0) return null;
@@ -2327,6 +2574,12 @@ function BorrowTable({ rows, staff, onReturn }) {
                 <span className={`status ${loanState(r).cls}`}>
                   {loanState(r).label}
                 </span>
+
+                {r.status === "issued" && Number(r.fine_estimate) > 0 && (
+                  <small className="fine-live">
+                    Fine so far: ₹{Number(r.fine_estimate).toFixed(2)}
+                  </small>
+                )}
               </td>
 
               {staff && (

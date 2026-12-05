@@ -5,6 +5,33 @@ const { authenticate, staffOnly } = require("../middleware/auth");
 router.use(authenticate);
 
 // ======================================
+// FINE RULE
+// Change the rate here, or set FINE_PER_DAY and MAX_FINE
+// in your .env file / Railway variables.
+//   FINE_PER_DAY = rupees charged for each late day
+//   MAX_FINE     = highest fine for one book (0 = no limit)
+// ======================================
+
+const num = (v, fallback) =>
+  v !== undefined && v !== "" && !Number.isNaN(Number(v))
+    ? Number(v)
+    : fallback;
+
+const FINE_PER_DAY = num(process.env.FINE_PER_DAY, 2);
+const MAX_FINE = num(process.env.MAX_FINE, 500);
+
+const calcFine = (overdueDays) => {
+  const days = Math.max(Number(overdueDays) || 0, 0);
+  const amount = days * FINE_PER_DAY;
+  return MAX_FINE > 0 ? Math.min(amount, MAX_FINE) : amount;
+};
+
+// Show the fine rule to the website
+router.get("/fine-rule", (req, res) => {
+  res.json({ per_day: FINE_PER_DAY, max: MAX_FINE });
+});
+
+// ======================================
 // VIEW BORROWING RECORDS
 // Admin and Librarian: All records
 // Student and Member: Own records
@@ -35,7 +62,13 @@ router.get("/", async (req, res, next) => {
       isStaff ? [] : [req.user.id],
     );
 
-    res.json(rows);
+    // fine_estimate = fine so far for books that are still late
+    res.json(
+      rows.map((r) => ({
+        ...r,
+        fine_estimate: calcFine(r.overdue_days),
+      })),
+    );
   } catch (e) {
     next(e);
   }
@@ -146,7 +179,7 @@ router.post("/", staffOnly, async (req, res, next) => {
 // ======================================
 // RETURN BOOK
 // Admin and Librarian only
-// Fine: ₹1 per overdue day
+// Fine: FINE_PER_DAY x overdue days (see top of file)
 // ======================================
 
 router.patch("/:id/return", staffOnly, async (req, res, next) => {
@@ -215,7 +248,7 @@ router.patch("/:id/return", staffOnly, async (req, res, next) => {
 
     // Create fine only when overdue
     if (overdueDays > 0) {
-      const fineAmount = overdueDays;
+      const fineAmount = calcFine(overdueDays);
 
       await conn.execute(
         `INSERT INTO fines (borrow_id, amount, paid, status)
@@ -228,13 +261,15 @@ router.patch("/:id/return", staffOnly, async (req, res, next) => {
 
     await conn.commit();
 
+    const finalFine = calcFine(overdueDays);
+
     res.json({
       message:
         overdueDays > 0
-          ? `Book returned. ${overdueDays} overdue day(s); fine recorded at ₹${overdueDays}.`
+          ? `Book returned. ${overdueDays} overdue day(s) x ₹${FINE_PER_DAY} = fine of ₹${finalFine}.`
           : "Book returned successfully.",
       overdue_days: overdueDays,
-      fine_amount: overdueDays,
+      fine_amount: finalFine,
       fine_status: overdueDays > 0 ? "unpaid" : null,
     });
   } catch (e) {
