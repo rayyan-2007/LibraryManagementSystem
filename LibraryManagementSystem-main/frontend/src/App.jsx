@@ -89,6 +89,8 @@ const bookToForm = (b) => ({
   total_copies: b.total_copies || 1,
 });
 
+const PAGE_SIZE = 10;
+
 const emptyBookForm = {
   title: "",
   author: "",
@@ -129,6 +131,10 @@ export default function App() {
   const [categories, setCategories] = useState([]);
 
   const [search, setSearch] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [stockFilter, setStockFilter] = useState("all");
+  const [sortBy, setSortBy] = useState("newest");
+  const [pageNum, setPageNum] = useState(1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -388,15 +394,57 @@ export default function App() {
   };
 
   // BOOK SEARCH
-  const filtered = useMemo(
-    () =>
-      books.filter((b) =>
-        `${b.title} ${b.author} ${b.isbn || ""}`
-          .toLowerCase()
-          .includes(search.toLowerCase()),
-      ),
-    [books, search],
+  const filtered = useMemo(() => {
+    const list = books.filter((b) => {
+      const matchSearch = `${b.title} ${b.author} ${b.isbn || ""}`
+        .toLowerCase()
+        .includes(search.toLowerCase());
+
+      const matchCategory =
+        categoryFilter === "all" ||
+        String(b.category_id || "") === categoryFilter;
+
+      const inStock = Number(b.available_copies) > 0;
+      const matchStock =
+        stockFilter === "all" ||
+        (stockFilter === "available" ? inStock : !inStock);
+
+      return matchSearch && matchCategory && matchStock;
+    });
+
+    if (sortBy === "title") {
+      list.sort((a, b) => a.title.localeCompare(b.title));
+    } else if (sortBy === "author") {
+      list.sort((a, b) => a.author.localeCompare(b.author));
+    } else if (sortBy === "copies") {
+      list.sort(
+        (a, b) => Number(b.available_copies) - Number(a.available_copies),
+      );
+    } else {
+      list.sort((a, b) => Number(b.id) - Number(a.id)); // newest first
+    }
+
+    return list;
+  }, [books, search, categoryFilter, stockFilter, sortBy]);
+
+  // Pagination
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(pageNum, totalPages);
+  const pagedBooks = filtered.slice(
+    (safePage - 1) * PAGE_SIZE,
+    safePage * PAGE_SIZE,
   );
+
+  const filtersActive =
+    search || categoryFilter !== "all" || stockFilter !== "all";
+
+  const clearFilters = () => {
+    setSearch("");
+    setCategoryFilter("all");
+    setStockFilter("all");
+    setSortBy("newest");
+    setPageNum(1);
+  };
 
   const active = borrows.filter((b) => b.status === "issued");
   const overdue = active.filter((b) => b.overdue_days > 0);
@@ -579,6 +627,7 @@ export default function App() {
                 value={search}
                 onChange={(e) => {
                   setSearch(e.target.value);
+                  setPageNum(1);
                   if (e.target.value) setPage("books");
                 }}
                 placeholder="Search books…"
@@ -838,7 +887,7 @@ export default function App() {
             <div className="panel-head">
               <div>
                 <h3>
-                  All books <span className="count">{books.length}</span>
+                  All books <span className="count">{filtered.length}</span>
                 </h3>
 
                 <p>Search and manage the library collection.</p>
@@ -863,13 +912,77 @@ export default function App() {
 
               <input
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPageNum(1);
+                }}
                 placeholder="Search by title, author or ISBN…"
               />
             </div>
 
+            <div className="filter-bar">
+              <label>
+                Category
+                <select
+                  value={categoryFilter}
+                  onChange={(e) => {
+                    setCategoryFilter(e.target.value);
+                    setPageNum(1);
+                  }}
+                >
+                  <option value="all">All categories</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={String(c.id)}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label>
+                Availability
+                <select
+                  value={stockFilter}
+                  onChange={(e) => {
+                    setStockFilter(e.target.value);
+                    setPageNum(1);
+                  }}
+                >
+                  <option value="all">All books</option>
+                  <option value="available">Available now</option>
+                  <option value="unavailable">Out of stock</option>
+                </select>
+              </label>
+
+              <label>
+                Sort by
+                <select
+                  value={sortBy}
+                  onChange={(e) => {
+                    setSortBy(e.target.value);
+                    setPageNum(1);
+                  }}
+                >
+                  <option value="newest">Newest first</option>
+                  <option value="title">Title (A–Z)</option>
+                  <option value="author">Author (A–Z)</option>
+                  <option value="copies">Most copies available</option>
+                </select>
+              </label>
+
+              {filtersActive && (
+                <button
+                  type="button"
+                  className="text-btn clear-btn"
+                  onClick={clearFilters}
+                >
+                  <X size={14} /> Clear filters
+                </button>
+              )}
+            </div>
+
             <BookTable
-              rows={filtered}
+              rows={pagedBooks}
               admin={admin}
               staff={staff}
               onEdit={(b) => {
@@ -878,6 +991,13 @@ export default function App() {
                 setModal("book");
               }}
               onDelete={deleteBook}
+            />
+
+            <Pagination
+              page={safePage}
+              totalPages={totalPages}
+              total={filtered.length}
+              onChange={setPageNum}
             />
           </section>
         )}
@@ -1410,6 +1530,61 @@ export default function App() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+// PAGINATION
+function Pagination({ page, totalPages, total, onChange }) {
+  if (total === 0) return null;
+
+  const from = (page - 1) * PAGE_SIZE + 1;
+  const to = Math.min(page * PAGE_SIZE, total);
+
+  // Show: 1 ... 4 5 6 ... 12
+  const pages = [];
+  for (let p = 1; p <= totalPages; p++) {
+    if (p === 1 || p === totalPages || Math.abs(p - page) <= 1) {
+      pages.push(p);
+    } else if (pages[pages.length - 1] !== "…") {
+      pages.push("…");
+    }
+  }
+
+  return (
+    <div className="pagination">
+      <span className="page-info">
+        Showing {from}–{to} of {total} books
+      </span>
+
+      <div className="page-buttons">
+        <button disabled={page === 1} onClick={() => onChange(page - 1)}>
+          ← Prev
+        </button>
+
+        {pages.map((p, i) =>
+          p === "…" ? (
+            <span key={`dots-${i}`} className="dots">
+              …
+            </span>
+          ) : (
+            <button
+              key={p}
+              className={p === page ? "page-num active" : "page-num"}
+              onClick={() => onChange(p)}
+            >
+              {p}
+            </button>
+          ),
+        )}
+
+        <button
+          disabled={page === totalPages}
+          onClick={() => onChange(page + 1)}
+        >
+          Next →
+        </button>
+      </div>
     </div>
   );
 }
