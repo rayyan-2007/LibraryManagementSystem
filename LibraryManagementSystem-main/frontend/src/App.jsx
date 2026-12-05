@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import "./style.css";
 import "./App.css";
 import {
@@ -54,7 +54,9 @@ async function request(path, { token, ...options } = {}) {
   const data = await res.json().catch(() => ({}));
 
   if (!res.ok) {
-    throw new Error(data.message || `Request failed (${res.status})`);
+    const err = new Error(data.message || `Request failed (${res.status})`);
+    err.status = res.status;
+    throw err;
   }
 
   return data;
@@ -69,7 +71,23 @@ const date = (v) =>
       })
     : "—";
 
-const today = () => new Date().toISOString().slice(0, 10);
+// Local date (not UTC), so "today" is correct in India
+const today = () => {
+  const d = new Date();
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  return d.toISOString().slice(0, 10);
+};
+
+// Only the fields the book form needs (no extra DB columns)
+const bookToForm = (b) => ({
+  title: b.title || "",
+  author: b.author || "",
+  isbn: b.isbn || "",
+  category_id: b.category_id || "",
+  publisher: b.publisher || "",
+  published_year: b.published_year || "",
+  total_copies: b.total_copies || 1,
+});
 
 const emptyBookForm = {
   title: "",
@@ -145,14 +163,27 @@ export default function App() {
     localStorage.setItem("pageTurnTheme", theme);
   }, [theme]);
 
+  const timer = useRef(null);
+
   const flash = (msg, isError = false) => {
     setNotice(isError ? "" : msg);
     setError(isError ? msg : "");
 
-    setTimeout(() => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
       setNotice("");
       setError("");
     }, 4500);
+  };
+
+  // Expired or invalid token: sign the user out
+  const fail = (e) => {
+    if (e.status === 401 && token) {
+      logout();
+      flash("Session expired. Please sign in again.", true);
+      return;
+    }
+    flash(e.message, true);
   };
 
   // LOAD APPLICATION DATA
@@ -181,7 +212,7 @@ export default function App() {
         setMembers([]);
       }
     } catch (e) {
-      flash(e.message, true);
+      fail(e);
     } finally {
       setBusy(false);
     }
@@ -251,7 +282,7 @@ export default function App() {
       flash(editing ? "Book updated." : "Book added.");
       await load();
     } catch (e) {
-      flash(e.message, true);
+      fail(e);
     }
   };
 
@@ -259,7 +290,7 @@ export default function App() {
   const deleteBook = async (id) => {
     if (!admin) return;
 
-    if (!confirm("Delete this book?")) return;
+    if (!window.confirm("Delete this book?")) return;
 
     try {
       await request(`/books/${id}`, {
@@ -270,7 +301,7 @@ export default function App() {
       flash("Book deleted.");
       await load();
     } catch (e) {
-      flash(e.message, true);
+      fail(e);
     }
   };
 
@@ -293,7 +324,7 @@ export default function App() {
       flash("Account created successfully.");
       await load();
     } catch (e) {
-      flash(e.message, true);
+      fail(e);
     }
   };
 
@@ -316,7 +347,7 @@ export default function App() {
       flash("Book issued successfully.");
       await load();
     } catch (e) {
-      flash(e.message, true);
+      fail(e);
     }
   };
 
@@ -333,7 +364,7 @@ export default function App() {
       flash(r.message);
       await load();
     } catch (e) {
-      flash(e.message, true);
+      fail(e);
     }
   };
 
@@ -341,7 +372,7 @@ export default function App() {
   const markFinePaid = async (id) => {
     if (!staff) return;
 
-    if (!confirm("Mark this fine as paid?")) return;
+    if (!window.confirm("Mark this fine as paid?")) return;
 
     try {
       const result = await request(`/borrows/fines/${id}/paid`, {
@@ -352,7 +383,7 @@ export default function App() {
       flash(result.message);
       await load();
     } catch (e) {
-      flash(e.message, true);
+      fail(e);
     }
   };
 
@@ -546,7 +577,10 @@ export default function App() {
               <Search size={16} />
               <input
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  if (e.target.value) setPage("books");
+                }}
                 placeholder="Search books…"
                 aria-label="Search books"
               />
@@ -680,7 +714,6 @@ export default function App() {
                 <BorrowTable
                   rows={borrows.slice(0, 5)}
                   staff={staff}
-                  admin={admin}
                   onReturn={returnBook}
                 />
               </section>
@@ -790,11 +823,7 @@ export default function App() {
                 staff={staff}
                 onEdit={(b) => {
                   setEditing(b.id);
-                  setBookForm({
-                    ...b,
-                    category_id: b.category_id || "",
-                    published_year: b.published_year || "",
-                  });
+                  setBookForm(bookToForm(b));
                   setModal("book");
                 }}
                 onDelete={deleteBook}
@@ -845,11 +874,7 @@ export default function App() {
               staff={staff}
               onEdit={(b) => {
                 setEditing(b.id);
-                setBookForm({
-                  ...b,
-                  category_id: b.category_id || "",
-                  published_year: b.published_year || "",
-                });
+                setBookForm(bookToForm(b));
                 setModal("book");
               }}
               onDelete={deleteBook}
@@ -946,12 +971,7 @@ export default function App() {
               )}
             </div>
 
-            <BorrowTable
-              rows={borrows}
-              admin={admin}
-              staff={staff}
-              onReturn={returnBook}
-            />
+            <BorrowTable rows={borrows} staff={staff} onReturn={returnBook} />
           </section>
         )}
 
@@ -1496,7 +1516,7 @@ function BookTable({ rows, admin, staff, onEdit, onDelete }) {
 }
 
 // BORROWING TABLE
-function BorrowTable({ rows, admin, staff, onReturn }) {
+function BorrowTable({ rows, staff, onReturn }) {
   return (
     <div className="table-wrap">
       <table>
