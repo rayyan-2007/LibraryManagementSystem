@@ -1,6 +1,5 @@
-/* All the design lives in style.css.
-   App.jsx imports both files, and App.css is loaded second.
-   So this file must stay small. Any rule here would override style.css. */
+/* App.jsx imports style.css first and App.css second. */
+/* Keep shared design rules in style.css. */
 
 #root {
   max-width: none;

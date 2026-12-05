@@ -1631,7 +1631,7 @@ tbody tr:nth-child(3n + 3) .book-cover {
   box-shadow: 0 8px 20px -8px var(--glow-green);
 }
 
-.actions button:last-child:hover {
+.actions button[title="Delete"]:hover {
   color: var(--bad);
   border-color: var(--bad);
   background: var(--bad-bg);
@@ -2289,23 +2289,23 @@ tbody tr:hover .empty,
 
 .donut-total,
 .donut-sub {
+  fill: var(--ink);
   text-anchor: middle;
+  transform: rotate(90deg);
   transform-origin: 50px 50px;
 }
 
 .donut-total {
-  fill: var(--ink);
   font-family: var(--font-display);
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 700;
   dominant-baseline: central;
-  transform: rotate(90deg) translateY(-5px);
 }
 
 .donut-sub {
   fill: var(--muted);
-  font-size: 7px;
-  transform: rotate(90deg) translateY(7px);
+  font-size: 6px;
+  letter-spacing: 0.4px;
 }
 
 .legend {
@@ -2363,5 +2363,222 @@ tbody tr:hover .empty,
 @media (max-width: 760px) {
   .charts-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* =========================================================
+   BOOK DETAILS, DUE SOON, PROFILE
+   ========================================================= */
+.book-link {
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: none;
+  text-align: left;
+}
+
+.book-link:hover b {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.book-link b,
+.book-link small {
+  display: block;
+}
+
+/* "Due soon" label (orange, softly pulsing) */
+.status.soon {
+  color: var(--accent);
+  background: var(--accent-soft);
+  animation: pulse-glow 2.4s ease-in-out infinite;
+}
+
+.due-banner {
+  margin-bottom: 22px;
+  padding: 16px 20px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  border: 1px solid var(--accent);
+  border-radius: 18px;
+  background:
+    radial-gradient(380px 120px at 0% 0%, var(--accent-soft), transparent 70%),
+    var(--surface);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 14px 40px -18px var(--glow-amber);
+  animation: rise 0.5s both;
+}
+
+.due-banner > div {
+  min-width: 0;
+  flex: 1;
+}
+
+.due-banner b,
+.due-banner small {
+  display: block;
+}
+
+.due-banner b {
+  font-size: 14px;
+}
+
+.due-banner small {
+  margin-top: 3px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.due-icon {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 10px 24px -8px var(--glow-amber);
+}
+
+/* details popup */
+.details-hero {
+  margin-bottom: 22px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.details-hero h3 {
+  margin: 0 0 4px;
+  font-size: 24px;
+  line-height: 1.2;
+}
+
+.details-hero p {
+  margin: 0 0 10px;
+  font-size: 14px;
+}
+
+.book-cover.big {
+  width: 66px;
+  height: 88px;
+  border-radius: 6px 14px 14px 6px;
+}
+
+.detail-grid {
+  margin: 0 0 8px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.detail-grid > div {
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+
+.detail-grid dt {
+  color: var(--subtle);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+}
+
+.detail-grid dd {
+  margin: 5px 0 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* profile page */
+.profile {
+  cursor: pointer;
+  border-radius: 12px;
+  transition: background 0.25s;
+}
+
+.profile:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.profile-card {
+  margin-bottom: 26px;
+}
+
+.profile-hero {
+  margin-bottom: 24px;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+}
+
+.profile-hero h2 {
+  margin: 0 0 4px;
+  font-size: 30px;
+}
+
+.profile-hero p {
+  margin: 0 0 12px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.avatar.big {
+  width: 84px;
+  height: 84px;
+  font-family: var(--font-display);
+  font-size: 34px;
+  box-shadow:
+    0 14px 34px -8px var(--glow-amber),
+    0 0 0 3px rgba(255, 255, 255, 0.16);
+}
+
+.role-badge {
+  padding: 5px 14px;
+  border-radius: 999px;
+  color: var(--primary);
+  background: var(--tint);
+  box-shadow: 0 0 18px -4px var(--glow-green);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.profile-actions {
+  margin-top: 20px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.section-title {
+  margin: 0 0 14px;
+  font-size: 20px;
+}
+
+@media (max-width: 520px) {
+  .detail-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .details-hero,
+  .profile-hero {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .profile-actions button {
+    width: 100%;
   }
 }

@@ -78,6 +78,61 @@ router.get("/me", authenticate, async (req, res, next) => {
   }
 });
 
+// Change my own password (any logged-in user)
+router.patch("/password", authenticate, async (req, res, next) => {
+  try {
+    const { current_password, new_password } = req.body || {};
+
+    if (!current_password || !new_password) {
+      return res.status(400).json({
+        message: "Both passwords are required.",
+      });
+    }
+
+    if (String(new_password).length < 8) {
+      return res.status(400).json({
+        message: "New password must be at least 8 characters.",
+      });
+    }
+
+    if (current_password === new_password) {
+      return res.status(400).json({
+        message: "New password must be different from the old one.",
+      });
+    }
+
+    const [rows] = await db.execute(
+      "SELECT password_hash FROM users WHERE id=?",
+      [req.user.id],
+    );
+
+    if (!rows.length) {
+      return res.status(404).json({
+        message: "Account not found.",
+      });
+    }
+
+    const match = await bcrypt.compare(current_password, rows[0].password_hash);
+
+    if (!match) {
+      return res.status(400).json({
+        message: "Current password is wrong.",
+      });
+    }
+
+    const hash = await bcrypt.hash(new_password, 12);
+
+    await db.execute("UPDATE users SET password_hash=? WHERE id=?", [
+      hash,
+      req.user.id,
+    ]);
+
+    res.json({ message: "Password changed." });
+  } catch (e) {
+    next(e);
+  }
+});
+
 // Admin creates Student or Librarian accounts
 router.post("/members", authenticate, adminOnly, async (req, res, next) => {
   try {

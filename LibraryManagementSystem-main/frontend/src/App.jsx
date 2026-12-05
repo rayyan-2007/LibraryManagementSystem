@@ -22,6 +22,8 @@ import {
   Sun,
   Moon,
   Receipt,
+  User,
+  KeyRound,
 } from "lucide-react";
 
 const API = (
@@ -89,6 +91,36 @@ const bookToForm = (b) => ({
   total_copies: b.total_copies || 1,
 });
 
+// Days left until a due date (0 = today, negative = late)
+const daysLeft = (v) => {
+  if (!v) return 999;
+  const due = new Date(v);
+  due.setHours(0, 0, 0, 0);
+  const now = new Date();
+  now.setHours(0, 0, 0, 0);
+  return Math.round((due - now) / 86400000);
+};
+
+// Label and color for a loan row
+const loanState = (r) => {
+  if (r.status === "returned") return { cls: "returned", label: "Returned" };
+  if (r.overdue_days > 0) return { cls: "overdue", label: "Overdue" };
+
+  const left = daysLeft(r.due_date);
+  if (left >= 0 && left <= 2) {
+    return {
+      cls: "soon",
+      label:
+        left === 0
+          ? "Due today"
+          : left === 1
+            ? "Due tomorrow"
+            : `Due in ${left} days`,
+    };
+  }
+  return { cls: "issued", label: "Issued" };
+};
+
 const PAGE_SIZE = 10;
 
 const emptyBookForm = {
@@ -106,6 +138,12 @@ const emptyMemberForm = {
   email: "",
   password: "",
   role: "student",
+};
+
+const emptyPasswordForm = {
+  current_password: "",
+  new_password: "",
+  confirm: "",
 };
 
 const emptyIssueForm = {
@@ -155,6 +193,9 @@ export default function App() {
   const [bookForm, setBookForm] = useState(emptyBookForm);
   const [memberForm, setMemberForm] = useState(emptyMemberForm);
   const [issueForm, setIssueForm] = useState(emptyIssueForm);
+  const [passwordForm, setPasswordForm] = useState(emptyPasswordForm);
+  const [pwError, setPwError] = useState("");
+  const [viewBook, setViewBook] = useState(null);
 
   const token = session?.token;
   const role = session?.user?.role;
@@ -393,6 +434,42 @@ export default function App() {
     }
   };
 
+  // OPEN BOOK DETAILS
+  const openDetails = (b) => {
+    setViewBook(b);
+    setModal("details");
+  };
+
+  // CHANGE PASSWORD
+  const changePassword = async (e) => {
+    e.preventDefault();
+    setPwError("");
+
+    if (passwordForm.new_password.length < 8) {
+      return setPwError("New password must be at least 8 characters.");
+    }
+    if (passwordForm.new_password !== passwordForm.confirm) {
+      return setPwError("The new passwords do not match.");
+    }
+
+    try {
+      await request("/auth/password", {
+        token,
+        method: "PATCH",
+        body: JSON.stringify({
+          current_password: passwordForm.current_password,
+          new_password: passwordForm.new_password,
+        }),
+      });
+
+      setModal("");
+      setPasswordForm(emptyPasswordForm);
+      flash("Password changed successfully.");
+    } catch (err) {
+      setPwError(err.message);
+    }
+  };
+
   // BOOK SEARCH
   const filtered = useMemo(() => {
     const list = books.filter((b) => {
@@ -448,6 +525,12 @@ export default function App() {
 
   const active = borrows.filter((b) => b.status === "issued");
   const overdue = active.filter((b) => b.overdue_days > 0);
+
+  // books due in the next 2 days (not late yet)
+  const dueSoon = active.filter((b) => {
+    const left = daysLeft(b.due_date);
+    return !(b.overdue_days > 0) && left >= 0 && left <= 2;
+  });
 
   const totalFines = fines.reduce((sum, f) => sum + Number(f.amount || 0), 0);
 
@@ -542,6 +625,7 @@ export default function App() {
     ...(admin ? [["members", "Members", Users]] : []),
     ["borrows", staff ? "Issue & returns" : "My borrowing", ArrowLeftRight],
     ["fines", "Fine Management", Receipt],
+    ["profile", "My profile", User],
   ];
 
   const title = {
@@ -550,7 +634,29 @@ export default function App() {
     members: "Library members",
     borrows: staff ? "Issue & returns" : "My borrowing",
     fines: "Fine Management",
+    profile: "My profile",
   }[page];
+
+  const roleLabel = admin
+    ? "Administrator"
+    : librarian
+      ? "Librarian"
+      : student
+        ? "Student"
+        : "Member";
+
+  const modalTitle =
+    modal === "book"
+      ? editing
+        ? "Edit book"
+        : "Add a book"
+      : modal === "member"
+        ? "Create account"
+        : modal === "details"
+          ? "Book details"
+          : modal === "password"
+            ? "Change password"
+            : "Issue a book";
 
   // MAIN APPLICATION
   return (
@@ -582,7 +688,19 @@ export default function App() {
         </nav>
 
         <div className="sidebar-bottom">
-          <div className="profile">
+          <div
+            className="profile"
+            role="button"
+            tabIndex={0}
+            title="My profile"
+            onClick={() => {
+              setPage("profile");
+              setMobile(false);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") setPage("profile");
+            }}
+          >
             <div className="avatar">
               {session.user.name?.[0]?.toUpperCase()}
             </div>
@@ -704,6 +822,32 @@ export default function App() {
                 <GraduationCap size={40} />
               </div>
             </div>
+
+            {dueSoon.length > 0 && (
+              <div className="due-banner">
+                <span className="due-icon">
+                  <Clock size={20} />
+                </span>
+
+                <div>
+                  <b>
+                    {dueSoon.length} book{dueSoon.length > 1 ? "s" : ""} due in
+                    the next 2 days
+                  </b>
+                  <small>
+                    {dueSoon
+                      .slice(0, 3)
+                      .map((r) => r.book_title)
+                      .join(", ")}
+                    {dueSoon.length > 3 ? "…" : ""}
+                  </small>
+                </div>
+
+                <button className="text-btn" onClick={() => setPage("borrows")}>
+                  View →
+                </button>
+              </div>
+            )}
 
             <div className="stats">
               <Stat
@@ -877,6 +1021,7 @@ export default function App() {
                   setBookForm(bookToForm(b));
                   setModal("book");
                 }}
+                onView={openDetails}
                 onDelete={deleteBook}
               />
             </section>
@@ -992,6 +1137,7 @@ export default function App() {
                 setBookForm(bookToForm(b));
                 setModal("book");
               }}
+              onView={openDetails}
               onDelete={deleteBook}
             />
 
@@ -1095,6 +1241,99 @@ export default function App() {
 
             <BorrowTable rows={borrows} staff={staff} onReturn={returnBook} />
           </section>
+        )}
+
+        {/* MY PROFILE */}
+        {page === "profile" && (
+          <>
+            <section className="panel page-panel profile-card">
+              <div className="profile-hero">
+                <div className="avatar big">
+                  {session.user.name?.[0]?.toUpperCase()}
+                </div>
+
+                <div>
+                  <h2>{session.user.name}</h2>
+                  <p className="muted">{session.user.email}</p>
+                  <span className="role-badge">{roleLabel}</span>
+                </div>
+              </div>
+
+              <dl className="detail-grid">
+                <div>
+                  <dt>Full name</dt>
+                  <dd>{session.user.name}</dd>
+                </div>
+                <div>
+                  <dt>Email</dt>
+                  <dd>{session.user.email || "—"}</dd>
+                </div>
+                <div>
+                  <dt>Role</dt>
+                  <dd>{roleLabel}</dd>
+                </div>
+                <div>
+                  <dt>Theme</dt>
+                  <dd>{theme === "dark" ? "Dark" : "Light"}</dd>
+                </div>
+              </dl>
+
+              <div className="profile-actions">
+                <button
+                  className="primary"
+                  onClick={() => {
+                    setPasswordForm(emptyPasswordForm);
+                    setPwError("");
+                    setModal("password");
+                  }}
+                >
+                  <KeyRound size={16} /> Change password
+                </button>
+
+                <button
+                  className="secondary"
+                  onClick={() => setTheme(theme === "light" ? "dark" : "light")}
+                >
+                  {theme === "light" ? "Dark mode" : "Light mode"}
+                </button>
+
+                <button className="secondary" onClick={logout}>
+                  Sign out
+                </button>
+              </div>
+            </section>
+
+            <h3 className="section-title">
+              {staff ? "Library activity" : "My activity"}
+            </h3>
+
+            <div className="stats">
+              <Stat
+                icon={ArrowLeftRight}
+                label={staff ? "Total loans" : "Books borrowed"}
+                value={borrows.length}
+                tone="blue"
+              />
+              <Stat
+                icon={BookOpen}
+                label={staff ? "Active loans" : "Currently issued"}
+                value={active.length}
+                tone="green"
+              />
+              <Stat
+                icon={Clock}
+                label="Due soon"
+                value={dueSoon.length}
+                tone="orange"
+              />
+              <Stat
+                icon={Receipt}
+                label="Unpaid fines"
+                value={`₹${unpaidFines.toFixed(2)}`}
+                tone="red"
+              />
+            </div>
+          </>
         )}
 
         {/* FINE MANAGEMENT */}
@@ -1224,21 +1463,166 @@ export default function App() {
               <div>
                 <span className="eyebrow">LIBRARY MANAGEMENT</span>
 
-                <h2>
-                  {modal === "book"
-                    ? editing
-                      ? "Edit book"
-                      : "Add a book"
-                    : modal === "member"
-                      ? "Create account"
-                      : "Issue a book"}
-                </h2>
+                <h2>{modalTitle}</h2>
               </div>
 
               <button className="icon-btn" onClick={() => setModal("")}>
                 <X />
               </button>
             </div>
+
+            {/* BOOK DETAILS */}
+            {modal === "details" && viewBook && (
+              <div className="details">
+                <div className="details-hero">
+                  <span className="book-cover big">
+                    <BookOpen size={28} />
+                  </span>
+
+                  <div>
+                    <h3>{viewBook.title}</h3>
+                    <p className="muted">by {viewBook.author}</p>
+
+                    <span
+                      className={`status ${
+                        Number(viewBook.available_copies) > 0
+                          ? "available"
+                          : "unavailable"
+                      }`}
+                    >
+                      {Number(viewBook.available_copies) > 0
+                        ? "Available now"
+                        : "Out of stock"}
+                    </span>
+                  </div>
+                </div>
+
+                <dl className="detail-grid">
+                  <div>
+                    <dt>ISBN</dt>
+                    <dd>{viewBook.isbn || "—"}</dd>
+                  </div>
+                  <div>
+                    <dt>Category</dt>
+                    <dd>{viewBook.category || "Other"}</dd>
+                  </div>
+                  <div>
+                    <dt>Publisher</dt>
+                    <dd>{viewBook.publisher || "—"}</dd>
+                  </div>
+                  <div>
+                    <dt>Published year</dt>
+                    <dd>{viewBook.published_year || "—"}</dd>
+                  </div>
+                  <div>
+                    <dt>Total copies</dt>
+                    <dd>{viewBook.total_copies}</dd>
+                  </div>
+                  <div>
+                    <dt>Available copies</dt>
+                    <dd>{viewBook.available_copies}</dd>
+                  </div>
+                </dl>
+
+                <div className="modal-actions">
+                  {staff && (
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() => {
+                        setEditing(viewBook.id);
+                        setBookForm(bookToForm(viewBook));
+                        setModal("book");
+                      }}
+                    >
+                      Edit book
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    className="primary"
+                    onClick={() => setModal("")}
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* CHANGE PASSWORD FORM */}
+            {modal === "password" && (
+              <form onSubmit={changePassword}>
+                {pwError && (
+                  <div className="alert error">
+                    <AlertCircle size={17} />
+                    {pwError}
+                  </div>
+                )}
+
+                <label>
+                  Current password
+                  <input
+                    type="password"
+                    required
+                    autoComplete="current-password"
+                    value={passwordForm.current_password}
+                    onChange={(e) =>
+                      setPasswordForm({
+                        ...passwordForm,
+                        current_password: e.target.value,
+                      })
+                    }
+                  />
+                </label>
+
+                <label>
+                  New password
+                  <input
+                    type="password"
+                    required
+                    minLength="8"
+                    autoComplete="new-password"
+                    value={passwordForm.new_password}
+                    onChange={(e) =>
+                      setPasswordForm({
+                        ...passwordForm,
+                        new_password: e.target.value,
+                      })
+                    }
+                  />
+                  <small className="hint">At least 8 characters.</small>
+                </label>
+
+                <label>
+                  Confirm new password
+                  <input
+                    type="password"
+                    required
+                    autoComplete="new-password"
+                    value={passwordForm.confirm}
+                    onChange={(e) =>
+                      setPasswordForm({
+                        ...passwordForm,
+                        confirm: e.target.value,
+                      })
+                    }
+                  />
+                </label>
+
+                <div className="modal-actions">
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => setModal("")}
+                  >
+                    Cancel
+                  </button>
+
+                  <button className="primary">Update password</button>
+                </div>
+              </form>
+            )}
 
             {/* BOOK FORM */}
             {modal === "book" && (
@@ -1712,10 +2096,10 @@ function Charts({ books, borrows }) {
                 offset += len;
                 return el;
               })}
-            <text x="50" y="50" className="donut-total">
+            <text x="50" y="43" className="donut-total">
               {totalLoans}
             </text>
-            <text x="50" y="62" className="donut-sub">
+            <text x="50" y="64" className="donut-sub">
               loans
             </text>
           </svg>
@@ -1823,7 +2207,7 @@ function Empty({ cols }) {
 }
 
 // BOOK TABLE
-function BookTable({ rows, admin, staff, onEdit, onDelete }) {
+function BookTable({ rows, admin, staff, onView, onEdit, onDelete }) {
   return (
     <div className="table-wrap">
       <table>
@@ -1841,7 +2225,12 @@ function BookTable({ rows, admin, staff, onEdit, onDelete }) {
           {rows.map((b) => (
             <tr key={b.id}>
               <td>
-                <div className="book-cell">
+                <button
+                  type="button"
+                  className="book-cell book-link"
+                  title="View details"
+                  onClick={() => onView(b)}
+                >
                   <span className="book-cover">
                     <BookOpen size={18} />
                   </span>
@@ -1850,7 +2239,7 @@ function BookTable({ rows, admin, staff, onEdit, onDelete }) {
                     <b>{b.title}</b>
                     <small>{b.isbn || "ISBN not added"}</small>
                   </span>
-                </div>
+                </button>
               </td>
 
               <td>{b.author}</td>
@@ -1935,20 +2324,8 @@ function BorrowTable({ rows, staff, onReturn }) {
               <td>{date(r.due_date)}</td>
 
               <td>
-                <span
-                  className={`status ${
-                    r.status === "returned"
-                      ? "returned"
-                      : r.overdue_days > 0
-                        ? "overdue"
-                        : "issued"
-                  }`}
-                >
-                  {r.status === "returned"
-                    ? "Returned"
-                    : r.overdue_days > 0
-                      ? "Overdue"
-                      : "Issued"}
+                <span className={`status ${loanState(r).cls}`}>
+                  {loanState(r).label}
                 </span>
               </td>
 
