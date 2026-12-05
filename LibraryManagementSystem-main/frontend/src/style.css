@@ -2100,3 +2100,267 @@ tbody tr:hover .empty,
     text-align: center;
   }
 }
+
+/* =========================================================
+   DASHBOARD CHARTS
+   ========================================================= */
+.charts-grid {
+  min-width: 0;
+  margin-bottom: 22px;
+  display: grid;
+  grid-template-columns: 1.15fr 1.25fr 1fr;
+  gap: 20px;
+}
+
+.chart-card {
+  min-width: 0;
+}
+
+.chart-empty {
+  padding: 30px 0;
+  text-align: center;
+  font-size: 13px;
+}
+
+/* bar chart */
+.bar-list {
+  display: grid;
+  gap: 14px;
+}
+
+.bar-row {
+  display: grid;
+  grid-template-columns: 92px 1fr 34px;
+  align-items: center;
+  gap: 12px;
+}
+
+.bar-label {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bar-track {
+  height: 12px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--tint);
+}
+
+.bar-fill {
+  height: 100%;
+  min-width: 6px;
+  border-radius: 999px;
+  animation: grow 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  transform-origin: left;
+}
+
+.bar-0 {
+  background: linear-gradient(90deg, #2a9a72, #4ade9d);
+  box-shadow: 0 0 14px -2px var(--glow-green);
+}
+
+.bar-1 {
+  background: linear-gradient(90deg, #f58a4f, #ffb27d);
+  box-shadow: 0 0 14px -2px var(--glow-amber);
+}
+
+.bar-2 {
+  background: linear-gradient(90deg, #6d7cf0, #a29bff);
+  box-shadow: 0 0 14px -2px var(--glow-violet);
+}
+
+.bar-3 {
+  background: linear-gradient(90deg, #3898dc, #7cc6f5);
+  box-shadow: 0 0 14px -2px rgba(56, 152, 220, 0.5);
+}
+
+.bar-value {
+  text-align: right;
+  font-size: 13px;
+}
+
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* line chart */
+.line-chart {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.area-stop-top {
+  stop-color: var(--primary);
+  stop-opacity: 0.35;
+}
+
+.area-stop-bottom {
+  stop-color: var(--primary);
+  stop-opacity: 0;
+}
+
+.grid-line {
+  stroke: var(--border);
+  stroke-dasharray: 3 4;
+}
+
+.line-path {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 4px 8px var(--glow-green));
+}
+
+.line-dot {
+  fill: var(--surface-solid);
+  stroke: var(--primary);
+  stroke-width: 2.5;
+}
+
+.dot-label {
+  fill: var(--ink);
+  font-size: 9px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+
+.axis-label {
+  fill: var(--subtle);
+  font-size: 9px;
+  font-weight: 600;
+  text-anchor: middle;
+}
+
+/* donut chart */
+.donut-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+}
+
+.donut {
+  width: 150px;
+  height: 150px;
+  flex: none;
+  transform: rotate(-90deg);
+}
+
+.donut-bg {
+  fill: none;
+  stroke: var(--tint);
+  stroke-width: 12;
+}
+
+.donut-seg {
+  fill: none;
+  stroke-width: 12;
+  stroke-linecap: butt;
+}
+
+.seg-returned {
+  stroke: #3898dc;
+  background: #3898dc;
+}
+
+.seg-issued {
+  stroke: #e8a02f;
+  background: #e8a02f;
+}
+
+.seg-overdue {
+  stroke: #ef5a50;
+  background: #ef5a50;
+}
+
+.donut-total,
+.donut-sub {
+  fill: var(--ink);
+  text-anchor: middle;
+  transform: rotate(90deg);
+  transform-origin: 50px 50px;
+}
+
+.donut-total {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  dominant-baseline: central;
+}
+
+.donut-sub {
+  fill: var(--muted);
+  font-size: 7px;
+}
+
+.legend {
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+  list-style: none;
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.legend li b {
+  margin-left: auto;
+  padding-left: 14px;
+  color: var(--ink);
+}
+
+.legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  box-shadow: 0 0 10px 1px currentColor;
+}
+
+.legend-dot.seg-returned {
+  color: #3898dc;
+}
+
+.legend-dot.seg-issued {
+  color: #e8a02f;
+}
+
+.legend-dot.seg-overdue {
+  color: #ef5a50;
+}
+
+@media (max-width: 1280px) {
+  .charts-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .charts-grid .chart-card:last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 760px) {
+  .charts-grid {
+    grid-template-columns: 1fr;
+  }
+}
