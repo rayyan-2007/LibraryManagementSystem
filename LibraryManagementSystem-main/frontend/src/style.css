@@ -2289,24 +2289,23 @@ tbody tr:hover .empty,
 
 .donut-total,
 .donut-sub {
-  fill: var(--ink);
   text-anchor: middle;
-  transform: rotate(90deg);
   transform-origin: 50px 50px;
 }
 
 .donut-total {
+  fill: var(--ink);
   font-family: var(--font-display);
   font-size: 20px;
   font-weight: 700;
   dominant-baseline: central;
-  transform: translateY(-4px) rotate(90deg);
+  transform: rotate(90deg) translateY(-5px);
 }
 
 .donut-sub {
   fill: var(--muted);
   font-size: 7px;
-  transform: translateY(5px) rotate(90deg);
+  transform: rotate(90deg) translateY(7px);
 }
 
 .legend {
