@@ -2618,3 +2618,8 @@ tbody tr:hover .empty,
     margin-left: 0;
   }
 }
+
+input{
+  outline: none;
+  border: none;
+}
