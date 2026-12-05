@@ -4,25 +4,33 @@ const { authenticate, staffOnly } = require("../middleware/auth");
 
 router.use(authenticate);
 
-// View borrowing records
-// Admin and Librarian: all records
-// Student and existing Member: own records
+// ======================================
+// VIEW BORROWING RECORDS
+// Admin and Librarian: All records
+// Student and Member: Own records
+// ======================================
+
 router.get("/", async (req, res, next) => {
   try {
     const isStaff = ["admin", "librarian"].includes(req.user.role);
 
     const [rows] = await db.execute(
-      `SELECT br.*, b.title AS book_title, b.author,
-       u.name AS member_name, u.email AS member_email,
-       CASE
-         WHEN br.status='issued' AND br.due_date < CURDATE()
-         THEN DATEDIFF(CURDATE(),br.due_date)
-         ELSE 0
-       END AS overdue_days
+      `SELECT
+        br.*,
+        b.title AS book_title,
+        b.author,
+        u.name AS member_name,
+        u.email AS member_email,
+        CASE
+          WHEN br.status = 'issued'
+            AND br.due_date < CURDATE()
+          THEN DATEDIFF(CURDATE(), br.due_date)
+          ELSE 0
+        END AS overdue_days
        FROM borrow_records br
-       JOIN books b ON b.id=br.book_id
-       JOIN users u ON u.id=br.user_id
-       ${isStaff ? "" : "WHERE br.user_id=?"}
+       JOIN books b ON b.id = br.book_id
+       JOIN users u ON u.id = br.user_id
+       ${isStaff ? "" : "WHERE br.user_id = ?"}
        ORDER BY br.created_at DESC`,
       isStaff ? [] : [req.user.id],
     );
@@ -33,37 +41,58 @@ router.get("/", async (req, res, next) => {
   }
 });
 
-// Issue books - Admin and Librarian
+// ======================================
+// ISSUE BOOK
+// Admin and Librarian only
+// ======================================
+
 router.post("/", staffOnly, async (req, res, next) => {
-  const conn = await db.getConnection();
+  let conn;
 
   try {
     const { book_id, user_id, due_date } = req.body;
 
-    if (!book_id || !user_id || !due_date) {
+    if (
+      !Number.isInteger(Number(book_id)) ||
+      Number(book_id) <= 0 ||
+      !Number.isInteger(Number(user_id)) ||
+      Number(user_id) <= 0 ||
+      !due_date
+    ) {
       return res.status(400).json({
-        message: "Book, member and due date are required.",
+        message: "Valid book, student and due date are required.",
       });
     }
 
-    const due = new Date(`${due_date}T00:00:00`);
-
-    if (Number.isNaN(due.getTime())) {
+    if (typeof due_date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(due_date)) {
       return res.status(400).json({
         message: "Invalid due date.",
       });
     }
 
+    const due = new Date(`${due_date}T00:00:00.000Z`);
+
+    if (
+      Number.isNaN(due.getTime()) ||
+      due.toISOString().slice(0, 10) !== due_date
+    ) {
+      return res.status(400).json({
+        message: "Invalid due date.",
+      });
+    }
+
+    conn = await db.getConnection();
+
     await conn.beginTransaction();
 
     const [books] = await conn.execute(
-      "SELECT * FROM books WHERE id=? FOR UPDATE",
-      [book_id],
+      "SELECT * FROM books WHERE id = ? FOR UPDATE",
+      [Number(book_id)],
     );
 
     const [users] = await conn.execute(
-      "SELECT id FROM users WHERE id=? AND role IN ('member','student')",
-      [user_id],
+      "SELECT id FROM users WHERE id = ? AND role IN ('member','student')",
+      [Number(user_id)],
     );
 
     if (!books.length || !users.length) {
@@ -83,15 +112,15 @@ router.post("/", staffOnly, async (req, res, next) => {
     }
 
     await conn.execute(
-      "UPDATE books SET available_copies=available_copies-1 WHERE id=?",
-      [book_id],
+      "UPDATE books SET available_copies = available_copies - 1 WHERE id = ?",
+      [Number(book_id)],
     );
 
     await conn.execute(
       `INSERT INTO borrow_records
-       (book_id,user_id,issued_by,issue_date,due_date)
-       VALUES(?,?,?,CURDATE(),?)`,
-      [book_id, user_id, req.user.id, due_date],
+       (book_id, user_id, issued_by, issue_date, due_date)
+       VALUES (?, ?, ?, CURDATE(), ?)`,
+      [Number(book_id), Number(user_id), req.user.id, due_date],
     );
 
     await conn.commit();
@@ -100,23 +129,45 @@ router.post("/", staffOnly, async (req, res, next) => {
       message: "Book issued successfully.",
     });
   } catch (e) {
-    await conn.rollback();
+    if (conn) {
+      try {
+        await conn.rollback();
+      } catch (rollbackError) {
+        console.error("Issue rollback error:", rollbackError);
+      }
+    }
+
     next(e);
   } finally {
-    conn.release();
+    if (conn) conn.release();
   }
 });
 
-// Return books - Admin and Librarian
+// ======================================
+// RETURN BOOK
+// Admin and Librarian only
+// Fine: ₹1 per overdue day
+// ======================================
+
 router.patch("/:id/return", staffOnly, async (req, res, next) => {
-  const conn = await db.getConnection();
+  let conn;
 
   try {
+    const borrowId = Number(req.params.id);
+
+    if (!Number.isInteger(borrowId) || borrowId <= 0) {
+      return res.status(400).json({
+        message: "Invalid borrowing record ID.",
+      });
+    }
+
+    conn = await db.getConnection();
+
     await conn.beginTransaction();
 
     const [rows] = await conn.execute(
-      "SELECT * FROM borrow_records WHERE id=? FOR UPDATE",
-      [req.params.id],
+      "SELECT * FROM borrow_records WHERE id = ? FOR UPDATE",
+      [borrowId],
     );
 
     if (!rows.length) {
@@ -127,7 +178,9 @@ router.patch("/:id/return", staffOnly, async (req, res, next) => {
       });
     }
 
-    if (rows[0].status === "returned") {
+    const borrow = rows[0];
+
+    if (borrow.status === "returned") {
       await conn.rollback();
 
       return res.status(409).json({
@@ -135,53 +188,79 @@ router.patch("/:id/return", staffOnly, async (req, res, next) => {
       });
     }
 
+    // Mark borrowing record as returned
     await conn.execute(
-      "UPDATE borrow_records SET status='returned',return_date=CURDATE() WHERE id=?",
-      [req.params.id],
+      `UPDATE borrow_records
+       SET status = 'returned',
+           return_date = CURDATE()
+       WHERE id = ?`,
+      [borrowId],
     );
 
+    // Restore available book copy
     await conn.execute(
-      "UPDATE books SET available_copies=available_copies+1 WHERE id=?",
-      [rows[0].book_id],
+      `UPDATE books
+       SET available_copies = available_copies + 1
+       WHERE id = ?`,
+      [borrow.book_id],
     );
 
-    const [fine] = await conn.execute("SELECT DATEDIFF(CURDATE(),?) AS days", [
-      rows[0].due_date,
-    ]);
+    // Calculate overdue days
+    const [fineResult] = await conn.execute(
+      "SELECT GREATEST(DATEDIFF(CURDATE(), ?), 0) AS days",
+      [borrow.due_date],
+    );
 
-    const days = Math.max(0, Number(fine[0].days));
+    const overdueDays = Number(fineResult[0].days);
 
-    if (days > 0) {
+    // Create fine only when overdue
+    if (overdueDays > 0) {
+      const fineAmount = overdueDays;
+
       await conn.execute(
-        `INSERT INTO fines(borrow_id,amount)
-         VALUES(?,?)
-         ON DUPLICATE KEY UPDATE amount=VALUES(amount)`,
-        [req.params.id, days],
+        `INSERT INTO fines (borrow_id, amount, paid, status)
+         VALUES (?, ?, 0, 'unpaid')
+         ON DUPLICATE KEY UPDATE
+           amount = VALUES(amount)`,
+        [borrowId, fineAmount],
       );
     }
 
     await conn.commit();
 
     res.json({
-      message: days
-        ? `Book returned. ${days} overdue day(s); fine recorded at ₹${days}.`
-        : "Book returned successfully.",
+      message:
+        overdueDays > 0
+          ? `Book returned. ${overdueDays} overdue day(s); fine recorded at ₹${overdueDays}.`
+          : "Book returned successfully.",
+      overdue_days: overdueDays,
+      fine_amount: overdueDays,
+      fine_status: overdueDays > 0 ? "unpaid" : null,
     });
   } catch (e) {
-    await conn.rollback();
+    if (conn) {
+      try {
+        await conn.rollback();
+      } catch (rollbackError) {
+        console.error("Return rollback error:", rollbackError);
+      }
+    }
+
     next(e);
   } finally {
-    conn.release();
+    if (conn) conn.release();
   }
 });
-
-
 
 // ======================================
 // FINE MANAGEMENT
 // ======================================
 
-// Get fines
+// View fines
+// Admin and Librarian: All fines
+// Student and Member: Own fines
+// ======================================
+
 router.get("/fines", async (req, res, next) => {
   try {
     const isStaff = ["admin", "librarian"].includes(req.user.role);
@@ -192,18 +271,20 @@ router.get("/fines", async (req, res, next) => {
         f.borrow_id,
         f.amount,
         f.status,
+        f.paid,
+        f.created_at,
         br.due_date,
         br.return_date,
         b.title AS book_title,
         u.name AS member_name,
         u.email AS member_email
-      FROM fines f
-      JOIN borrow_records br ON br.id = f.borrow_id
-      JOIN books b ON b.id = br.book_id
-      JOIN users u ON u.id = br.user_id
-      ${isStaff ? "" : "WHERE br.user_id = ?"}
-      ORDER BY f.created_at DESC`,
-      isStaff ? [] : [req.user.id]
+       FROM fines f
+       JOIN borrow_records br ON br.id = f.borrow_id
+       JOIN books b ON b.id = br.book_id
+       JOIN users u ON u.id = br.user_id
+       ${isStaff ? "" : "WHERE br.user_id = ?"}
+       ORDER BY f.created_at DESC`,
+      isStaff ? [] : [req.user.id],
     );
 
     res.json(rows);
@@ -212,29 +293,41 @@ router.get("/fines", async (req, res, next) => {
   }
 });
 
-// Mark fine as paid
+// ======================================
+// MARK FINE AS PAID
+// Admin and Librarian only
+// ======================================
+
 router.patch("/fines/:id/paid", staffOnly, async (req, res, next) => {
   try {
+    const fineId = Number(req.params.id);
+
+    if (!Number.isInteger(fineId) || fineId <= 0) {
+      return res.status(400).json({
+        message: "Invalid fine ID.",
+      });
+    }
+
     const [result] = await db.execute(
       `UPDATE fines
-       SET status = 'paid', paid = 1
+       SET status = 'paid',
+           paid = 1
        WHERE id = ?`,
-      [req.params.id]
+      [fineId],
     );
 
     if (result.affectedRows === 0) {
       return res.status(404).json({
-        message: "Fine not found."
+        message: "Fine not found.",
       });
     }
 
     res.json({
-      message: "Fine marked as paid successfully."
+      message: "Fine marked as paid successfully.",
     });
   } catch (e) {
     next(e);
   }
 });
-
 
 module.exports = router;
