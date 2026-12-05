@@ -2364,3 +2364,11 @@ tbody tr:hover .empty,
     grid-template-columns: 1fr;
   }
 }
+
+.donut-total {
+  transform: translateY(-4px) rotate(90deg);
+}
+
+.donut-sub {
+  transform: translateY(5px) rotate(90deg);
+}
