@@ -2300,11 +2300,13 @@ tbody tr:hover .empty,
   font-size: 20px;
   font-weight: 700;
   dominant-baseline: central;
+  transform: translateY(-4px) rotate(90deg);
 }
 
 .donut-sub {
   fill: var(--muted);
   font-size: 7px;
+  transform: translateY(5px) rotate(90deg);
 }
 
 .legend {
@@ -2363,12 +2365,4 @@ tbody tr:hover .empty,
   .charts-grid {
     grid-template-columns: 1fr;
   }
-}
-
-.donut-total {
-  transform: translateY(-4px) rotate(90deg);
-}
-
-.donut-sub {
-  transform: translateY(5px) rotate(90deg);
 }
