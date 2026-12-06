@@ -2478,24 +2478,76 @@ function Charts({ books, borrows, fines }) {
 
           <div className="donut-wrap">
             <svg viewBox="0 0 100 100" className="donut" role="img">
+              <defs>
+                <linearGradient id="dg-returned" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#7fd0ff" />
+                  <stop offset="100%" stopColor="#2f7df0" />
+                </linearGradient>
+                <linearGradient id="dg-issued" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#ffd36b" />
+                  <stop offset="100%" stopColor="#f08a1c" />
+                </linearGradient>
+                <linearGradient id="dg-overdue" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#ff8a7a" />
+                  <stop offset="100%" stopColor="#e3283e" />
+                </linearGradient>
+                <radialGradient id="dg-core">
+                  <stop
+                    offset="0%"
+                    stopColor="var(--donut-core, #ffffff)"
+                    stopOpacity="0.16"
+                  />
+                  <stop
+                    offset="100%"
+                    stopColor="var(--donut-core, #ffffff)"
+                    stopOpacity="0"
+                  />
+                </radialGradient>
+              </defs>
+
+              <circle
+                cx="50"
+                cy="50"
+                r="34"
+                fill="url(#dg-core)"
+                className="donut-core"
+              />
+              <circle cx="50" cy="50" r="47" className="donut-orbit" />
               <circle cx="50" cy="50" r={R} className="donut-bg" />
               {totalLoans > 0 &&
-                status.map((x) => {
-                  const len = (x.value / totalLoans) * C;
-                  const el = (
-                    <circle
-                      key={x.label}
-                      cx="50"
-                      cy="50"
-                      r={R}
-                      className={`donut-seg ${x.cls}`}
-                      strokeDasharray={`${len} ${C - len}`}
-                      strokeDashoffset={-offset}
-                    />
-                  );
-                  offset += len;
-                  return el;
-                })}
+                (() => {
+                  const parts = status.filter((x) => x.value > 0);
+                  const many = parts.length > 1;
+                  const gap = many ? 10 : 0;
+                  let off = 0;
+                  return parts.map((x, i) => {
+                    const raw = (x.value / totalLoans) * C;
+                    const len = Math.max(0.1, raw - gap);
+                    const el = (
+                      <circle
+                        key={x.label}
+                        cx="50"
+                        cy="50"
+                        r={R}
+                        className={`donut-seg ${x.cls}`}
+                        stroke={`url(#dg-${x.cls.replace("seg-", "")})`}
+                        strokeLinecap={many ? "round" : "butt"}
+                        strokeDasharray={`${len} ${C - len}`}
+                        strokeDashoffset={-(off + gap / 2)}
+                        style={{
+                          "--len": len,
+                          "--c": C,
+                          "--d": `${i * 0.18}s`,
+                        }}
+                      />
+                    );
+                    off += raw;
+                    return el;
+                  });
+                })()}
+              <g className="donut-spin">
+                <circle cx="50" cy="3" r="1.6" className="donut-spark" />
+              </g>
               <text x="50" y="43" className="donut-total">
                 {totalLoans}
               </text>

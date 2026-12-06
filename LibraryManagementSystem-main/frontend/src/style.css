@@ -2260,37 +2260,91 @@ tbody tr:hover .empty,
 }
 
 .donut {
-  width: 150px;
-  height: 150px;
+  width: 170px;
+  height: 170px;
   flex: none;
+  overflow: visible;
   transform: rotate(-90deg);
 }
 
 .donut-bg {
   fill: none;
   stroke: var(--tint);
-  stroke-width: 12;
+  stroke-width: 9;
 }
 
 .donut-seg {
   fill: none;
-  stroke-width: 12;
-  stroke-linecap: butt;
+  stroke-width: 9;
+  transition:
+    stroke-width 0.25s ease,
+    filter 0.25s ease;
+  animation: donut-draw 1.1s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--d, 0s);
+  filter: drop-shadow(0 0 3px currentColor) drop-shadow(0 0 9px currentColor);
+}
+
+.donut-seg:hover {
+  stroke-width: 11.5;
+  filter: drop-shadow(0 0 5px currentColor) drop-shadow(0 0 16px currentColor);
+}
+
+@keyframes donut-draw {
+  from {
+    stroke-dasharray: 0.1 var(--c);
+    opacity: 0.3;
+  }
 }
 
 .seg-returned {
-  stroke: #3898dc;
+  color: #3a9bff;
   background: #3898dc;
 }
 
 .seg-issued {
-  stroke: #e8a02f;
+  color: #ffa930;
   background: #e8a02f;
 }
 
 .seg-overdue {
-  stroke: #ef5a50;
+  color: #ff3d52;
   background: #ef5a50;
+}
+
+.donut-orbit {
+  fill: none;
+  stroke: var(--line-strong, rgba(255, 255, 255, 0.14));
+  stroke-width: 0.35;
+  stroke-dasharray: 1.2 2.4;
+  opacity: 0.8;
+}
+
+.donut-spin {
+  transform-origin: 50px 50px;
+  animation: donut-orbit 7s linear infinite;
+}
+
+.donut-spark {
+  fill: #fff;
+  filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 6px var(--accent, #ff8a4c));
+}
+
+@keyframes donut-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.donut-core {
+  transform-origin: 50px 50px;
+  animation: donut-breathe 3.6s ease-in-out infinite;
+}
+
+@keyframes donut-breathe {
+  50% {
+    transform: scale(1.12);
+    opacity: 0.65;
+  }
 }
 
 .donut-total,
@@ -2306,12 +2360,45 @@ tbody tr:hover .empty,
   font-size: 18px;
   font-weight: 700;
   dominant-baseline: central;
+  filter: drop-shadow(0 0 4px var(--accent, rgba(255, 255, 255, 0.5)));
 }
 
 .donut-sub {
   fill: var(--muted);
   font-size: 6px;
   letter-spacing: 0.4px;
+}
+
+:root[data-glow="off"] .donut-seg,
+:root[data-glow="off"] .donut-spark,
+:root[data-glow="off"] .donut-total {
+  filter: none;
+}
+
+:root[data-glow="strong"] .donut-seg {
+  filter: drop-shadow(0 0 4px currentColor) drop-shadow(0 0 14px currentColor)
+    drop-shadow(0 0 26px currentColor);
+}
+
+:root[data-theme="light"] .donut-seg,
+:root[data-theme="ocean"] .donut-seg,
+:root[data-theme="sunset"] .donut-seg {
+  filter: drop-shadow(0 2px 5px currentColor);
+}
+
+:root[data-theme="light"] .donut-spark,
+:root[data-theme="ocean"] .donut-spark,
+:root[data-theme="sunset"] .donut-spark {
+  fill: var(--accent, #e0602a);
+  filter: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .donut-seg,
+  .donut-spin,
+  .donut-core {
+    animation: none;
+  }
 }
 
 .legend {
@@ -2338,22 +2425,25 @@ tbody tr:hover .empty,
 }
 
 .legend-dot {
-  width: 10px;
-  height: 10px;
+  width: 11px;
+  height: 11px;
   border-radius: 50%;
-  box-shadow: 0 0 10px 1px currentColor;
+  background: currentColor;
+  box-shadow:
+    0 0 6px 1px currentColor,
+    0 0 16px 2px currentColor;
 }
 
 .legend-dot.seg-returned {
-  color: #3898dc;
+  color: #3a9bff;
 }
 
 .legend-dot.seg-issued {
-  color: #e8a02f;
+  color: #ffa930;
 }
 
 .legend-dot.seg-overdue {
-  color: #ef5a50;
+  color: #ff3d52;
 }
 
 @media (max-width: 1280px) {
