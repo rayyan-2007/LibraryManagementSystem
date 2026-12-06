@@ -228,7 +228,22 @@ const THEMES = [
     dark: true,
     colors: ["#7df3e1", "#14b8a6"],
   },
+  {
+    id: "crimson",
+    name: "Crimson",
+    dark: true,
+    colors: ["#ff7a88", "#7a0a1a"],
+  },
+  {
+    id: "obsidian",
+    name: "Obsidian",
+    dark: true,
+    colors: ["#f4f4f5", "#050505"],
+  },
+  { id: "steel", name: "Steel", dark: false, colors: ["#8b97a8", "#334155"] },
 ];
+
+const FX_DEFAULT = { glow: "soft", glass: "on", motion: "on", aurora: "on" };
 
 const isDarkTheme = (id) => THEMES.find((t) => t.id === id)?.dark ?? false;
 
@@ -295,6 +310,17 @@ export default function App() {
     return THEMES.some((t) => t.id === saved) ? saved : "light";
   });
 
+  const [fx, setFx] = useState(() => {
+    try {
+      return {
+        ...FX_DEFAULT,
+        ...JSON.parse(localStorage.getItem("pageTurnFx") || "{}"),
+      };
+    } catch {
+      return FX_DEFAULT;
+    }
+  });
+
   const [login, setLogin] = useState({
     email: "",
     password: "",
@@ -322,6 +348,21 @@ export default function App() {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem("pageTurnTheme", theme);
   }, [theme]);
+
+  // visual effects (glow, glass, motion, background)
+  useEffect(() => {
+    const root = document.documentElement.dataset;
+    root.glow = fx.glow;
+    root.glass = fx.glass;
+    root.motion = fx.motion;
+    root.aurora = fx.aurora;
+
+    try {
+      localStorage.setItem("pageTurnFx", JSON.stringify(fx));
+    } catch {
+      /* private mode: ignore */
+    }
+  }, [fx]);
 
   const timer = useRef(null);
 
@@ -1534,6 +1575,57 @@ export default function App() {
                 </div>
               </div>
 
+              <div className="fx-picker">
+                <span className="picker-label">Effects</span>
+
+                <div className="fx-grid">
+                  <FxRow
+                    title="Glow"
+                    hint="Neon edges and light"
+                    value={fx.glow}
+                    options={[
+                      ["off", "Off"],
+                      ["soft", "Soft"],
+                      ["strong", "Strong"],
+                    ]}
+                    onChange={(v) => setFx({ ...fx, glow: v })}
+                  />
+
+                  <FxRow
+                    title="Glass blur"
+                    hint="Frosted glass cards"
+                    value={fx.glass}
+                    options={[
+                      ["on", "On"],
+                      ["off", "Off"],
+                    ]}
+                    onChange={(v) => setFx({ ...fx, glass: v })}
+                  />
+
+                  <FxRow
+                    title="Background glow"
+                    hint="Soft colour behind the page"
+                    value={fx.aurora}
+                    options={[
+                      ["on", "On"],
+                      ["off", "Off"],
+                    ]}
+                    onChange={(v) => setFx({ ...fx, aurora: v })}
+                  />
+
+                  <FxRow
+                    title="Animations"
+                    hint="Moving background and fades"
+                    value={fx.motion}
+                    options={[
+                      ["on", "On"],
+                      ["off", "Off"],
+                    ]}
+                    onChange={(v) => setFx({ ...fx, motion: v })}
+                  />
+                </div>
+              </div>
+
               <div className="profile-actions">
                 <button
                   className="primary"
@@ -2557,6 +2649,32 @@ function Charts({ books, borrows, fines }) {
         </section>
       </div>
     </>
+  );
+}
+
+// EFFECT SWITCH (small segmented control)
+function FxRow({ title, hint, value, options, onChange }) {
+  return (
+    <div className="fx-row">
+      <div>
+        <b>{title}</b>
+        <small>{hint}</small>
+      </div>
+
+      <div className="seg" role="group" aria-label={title}>
+        {options.map(([val, label]) => (
+          <button
+            type="button"
+            key={val}
+            className={value === val ? "active" : ""}
+            aria-pressed={value === val}
+            onClick={() => onChange(val)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 

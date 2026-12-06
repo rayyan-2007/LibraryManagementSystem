@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&display=swap");
+\@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&display=swap");
 
 /* =========================================================
    PAGETURN: "AURORA LIBRARY" THEME
@@ -89,7 +89,9 @@
 /* ---------- dark: "midnight emerald" ---------- */
 :root[data-theme="dark"],
 :root[data-theme="violet"],
-:root[data-theme="graphite"] {
+:root[data-theme="graphite"],
+:root[data-theme="crimson"],
+:root[data-theme="obsidian"] {
   color-scheme: dark;
 
   --bg: #05100b;
@@ -2931,4 +2933,308 @@ tbody tr:hover .empty,
 .legend-dot.dot-unpaid {
   color: #ef5a50;
   background: #ef5a50;
+}
+
+/* =========================================================
+   MORE THEMES: Crimson (red), Obsidian (deep black), Steel (grey)
+   ========================================================= */
+
+/* ---------- Crimson (dark red) ---------- */
+:root[data-theme="crimson"] {
+  --bg: #12050a;
+  --surface: rgba(40, 12, 20, 0.6);
+  --surface-solid: #1d0a12;
+  --tint: rgba(255, 90, 110, 0.1);
+  --glass: rgba(18, 5, 10, 0.76);
+  --ink: #fbeef0;
+  --muted: #d0aab1;
+  --subtle: #946a73;
+  --primary: #ff5468;
+  --primary-strong: #e0263c;
+  --grad-primary: linear-gradient(135deg, #ff7a88 0%, #d3132b 100%);
+  --on-primary: #ffffff;
+  --accent: #ffc15a;
+  --accent-soft: rgba(255, 193, 90, 0.16);
+  --ring: rgba(255, 84, 104, 0.34);
+  --glow-green: rgba(255, 60, 85, 0.52);
+  --glow-amber: rgba(255, 193, 90, 0.4);
+  --glow-violet: rgba(255, 110, 160, 0.4);
+  --aurora-1: rgba(255, 50, 80, 0.2);
+  --aurora-2: rgba(255, 150, 60, 0.1);
+  --aurora-3: rgba(160, 20, 60, 0.18);
+  --side-1: #240a12;
+  --side-2: #0b0306;
+  --brand-grad: linear-gradient(135deg, #ffd27a, #e89a12);
+  --nav-active: rgba(255, 84, 104, 0.24);
+  --side-glow-1: rgba(255, 50, 80, 0.2);
+  --side-glow-2: rgba(255, 170, 60, 0.1);
+  --art-1: #6b0f22;
+  --art-2: #2c0711;
+  --art-3: #0e0307;
+  --art-glow-1: rgba(255, 190, 90, 0.28);
+  --art-glow-2: rgba(255, 60, 85, 0.3);
+  --cover-a1: #ff5468;
+  --cover-a2: #8e1327;
+}
+
+/* ---------- Obsidian (deep black) ---------- */
+:root[data-theme="obsidian"] {
+  --bg: #000000;
+  --surface: rgba(16, 16, 16, 0.72);
+  --surface-solid: #0a0a0a;
+  --tint: rgba(255, 255, 255, 0.07);
+  --glass: rgba(0, 0, 0, 0.8);
+  --ink: #f4f4f5;
+  --muted: #a1a1aa;
+  --subtle: #6b6b73;
+  --border: rgba(255, 255, 255, 0.1);
+  --border-strong: rgba(255, 255, 255, 0.2);
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --primary: #f4f4f5;
+  --primary-strong: #d4d4d8;
+  --grad-primary: linear-gradient(135deg, #ffffff 0%, #a8a8b0 100%);
+  --on-primary: #09090b;
+  --accent: #ff3b4e;
+  --accent-soft: rgba(255, 59, 78, 0.16);
+  --ring: rgba(255, 255, 255, 0.22);
+  --glow-green: rgba(255, 255, 255, 0.28);
+  --glow-amber: rgba(255, 59, 78, 0.42);
+  --glow-violet: rgba(160, 160, 255, 0.3);
+  --aurora-1: rgba(255, 255, 255, 0.06);
+  --aurora-2: rgba(255, 59, 78, 0.08);
+  --aurora-3: rgba(120, 120, 255, 0.07);
+  --side-1: #0b0b0c;
+  --side-2: #000000;
+  --brand-grad: linear-gradient(135deg, #ff6b7a, #e0112b);
+  --nav-active: rgba(255, 255, 255, 0.12);
+  --side-glow-1: rgba(255, 255, 255, 0.07);
+  --side-glow-2: rgba(255, 59, 78, 0.1);
+  --art-1: #1c1c1f;
+  --art-2: #0b0b0c;
+  --art-3: #000000;
+  --art-glow-1: rgba(255, 59, 78, 0.25);
+  --art-glow-2: rgba(255, 255, 255, 0.12);
+  --cover-a1: #71717a;
+  --cover-a2: #27272a;
+}
+
+/* ---------- Steel (light grey) ---------- */
+:root[data-theme="steel"] {
+  color-scheme: light;
+  --bg: #eceff2;
+  --surface: rgba(255, 255, 255, 0.74);
+  --surface-solid: #ffffff;
+  --surface-2: rgba(232, 236, 241, 0.9);
+  --field: rgba(255, 255, 255, 0.82);
+  --tint: rgba(71, 85, 105, 0.09);
+  --glass: rgba(236, 239, 242, 0.78);
+  --ink: #1b2330;
+  --muted: #566174;
+  --subtle: #8a95a6;
+  --border: rgba(30, 41, 59, 0.11);
+  --border-strong: rgba(30, 41, 59, 0.21);
+  --primary: #475569;
+  --primary-strong: #334155;
+  --grad-primary: linear-gradient(135deg, #6b7a90 0%, #2f3b4f 100%);
+  --on-primary: #ffffff;
+  --accent: #e5384f;
+  --accent-soft: rgba(229, 56, 79, 0.13);
+  --ring: rgba(71, 85, 105, 0.28);
+  --glow-green: rgba(100, 116, 139, 0.4);
+  --glow-amber: rgba(229, 56, 79, 0.34);
+  --glow-violet: rgba(99, 102, 241, 0.28);
+  --aurora-1: rgba(148, 163, 184, 0.3);
+  --aurora-2: rgba(229, 56, 79, 0.1);
+  --aurora-3: rgba(99, 102, 241, 0.1);
+  --side-1: #2a3342;
+  --side-2: #141a24;
+  --shadow-sm:
+    0 1px 2px rgba(20, 30, 50, 0.06), 0 10px 26px -10px rgba(20, 30, 50, 0.16);
+  --shadow-md:
+    0 2px 4px rgba(20, 30, 50, 0.05), 0 22px 48px -16px rgba(20, 30, 50, 0.28);
+  --shadow-lg: 0 34px 90px -22px rgba(10, 18, 34, 0.45);
+  --brand-grad: linear-gradient(135deg, #ff6b81, #d12a44);
+  --nav-active: rgba(148, 163, 184, 0.24);
+  --side-glow-1: rgba(148, 163, 184, 0.18);
+  --side-glow-2: rgba(229, 56, 79, 0.1);
+  --art-1: #3b475a;
+  --art-2: #212a38;
+  --art-3: #0f141c;
+  --art-glow-1: rgba(229, 56, 79, 0.28);
+  --art-glow-2: rgba(148, 163, 184, 0.25);
+  --cover-a1: #64748b;
+  --cover-a2: #1e293b;
+}
+
+/* small theme details */
+:root[data-theme="crimson"] .welcome {
+  box-shadow:
+    var(--shadow-sm),
+    0 0 70px -24px var(--glow-green),
+    inset 0 1px 0 var(--highlight);
+}
+
+:root[data-theme="obsidian"] :is(.panel, .page-panel, .stat-card, .welcome) {
+  border-color: rgba(255, 255, 255, 0.13);
+}
+
+/* =========================================================
+   EFFECTS  (chosen on the "My profile" page)
+   data-glow    : off | soft | strong
+   data-glass   : on | off
+   data-motion  : on | off
+   data-aurora  : on | off
+   ========================================================= */
+
+/* glow off: remove every coloured glow */
+:root[data-glow="off"] {
+  --glow-green: transparent;
+  --glow-amber: transparent;
+  --glow-violet: transparent;
+}
+
+:root[data-glow="off"] .status::before {
+  box-shadow: none;
+}
+
+/* glow strong: neon edges and bright shadows */
+:root[data-glow="strong"]
+  :is(
+    .panel,
+    .page-panel,
+    .stat-card,
+    .welcome,
+    .quick-action,
+    .due-banner,
+    .theme-card,
+    .fx-row,
+    .modal
+  ) {
+  border-color: var(--ring);
+  box-shadow:
+    var(--shadow-sm),
+    0 0 38px -8px var(--glow-green),
+    inset 0 1px 0 var(--highlight);
+}
+
+:root[data-glow="strong"] .stat-card:hover,
+:root[data-glow="strong"] .quick-action:hover {
+  box-shadow:
+    var(--shadow-md),
+    0 0 60px -6px var(--glow-green),
+    inset 0 1px 0 var(--highlight);
+}
+
+:root[data-glow="strong"] .primary {
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.14),
+    0 12px 38px -4px var(--glow-green),
+    0 0 26px var(--glow-green),
+    inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+:root[data-glow="strong"] .nav-item.active {
+  box-shadow:
+    0 0 26px -4px var(--glow-green),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+:root[data-glow="strong"] :is(.brand-icon, .avatar, .welcome-mark, .stat-icon) {
+  box-shadow:
+    0 0 28px 2px var(--glow-amber),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+:root[data-glow="strong"] :is(h1, h2) {
+  text-shadow: 0 0 30px var(--glow-green);
+}
+
+:root[data-glow="strong"] .login-art h1,
+:root[data-glow="strong"] .sidebar .brand {
+  text-shadow: 0 0 26px var(--glow-amber);
+}
+
+/* glass off: solid cards, no blur */
+:root[data-glass="off"] {
+  --surface: var(--surface-solid);
+  --glass: var(--surface-solid);
+}
+
+:root[data-glass="off"] *,
+:root[data-glass="off"] *::before,
+:root[data-glass="off"] *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* motion off: no animations */
+:root[data-motion="off"] *:not(.spinner),
+:root[data-motion="off"] *::before,
+:root[data-motion="off"] *::after {
+  animation: none !important;
+}
+
+/* background glow off */
+:root[data-aurora="off"] body::before {
+  display: none;
+}
+
+/* effects controls */
+.fx-picker {
+  margin-top: 22px;
+}
+
+.fx-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+  gap: 12px;
+}
+
+.fx-row {
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+
+.fx-row > div > b {
+  display: block;
+  font-size: 13px;
+}
+
+.fx-row small {
+  color: var(--subtle);
+  font-size: 11px;
+}
+
+.seg {
+  padding: 3px;
+  display: flex;
+  flex: none;
+  border-radius: 11px;
+  background: var(--tint);
+}
+
+.seg button {
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 9px;
+  color: var(--muted);
+  background: transparent;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.seg button:hover {
+  color: var(--ink);
+}
+
+.seg button.active {
+  color: var(--on-primary);
+  background: var(--grad-primary);
+  box-shadow: 0 6px 16px -6px var(--glow-green);
 }
