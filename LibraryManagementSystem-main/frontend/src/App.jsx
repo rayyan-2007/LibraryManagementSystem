@@ -210,6 +210,28 @@ function printPDF(title, summary, headers, rows) {
   return true;
 }
 
+// ---------- THEMES ----------
+const THEMES = [
+  { id: "light", name: "Emerald", dark: false, colors: ["#2a9a72", "#145a42"] },
+  { id: "dark", name: "Midnight", dark: true, colors: ["#63efb3", "#0b1d16"] },
+  { id: "ocean", name: "Ocean", dark: false, colors: ["#2b9be0", "#0b5a94"] },
+  { id: "sunset", name: "Sunset", dark: false, colors: ["#f2793f", "#c43c1b"] },
+  {
+    id: "violet",
+    name: "Violet night",
+    dark: true,
+    colors: ["#b9a2ff", "#7c5cf0"],
+  },
+  {
+    id: "graphite",
+    name: "Graphite",
+    dark: true,
+    colors: ["#7df3e1", "#14b8a6"],
+  },
+];
+
+const isDarkTheme = (id) => THEMES.find((t) => t.id === id)?.dark ?? false;
+
 const PAGE_SIZE = 10;
 
 const emptyBookForm = {
@@ -268,9 +290,10 @@ export default function App() {
   const [notice, setNotice] = useState("");
   const [mobile, setMobile] = useState(false);
 
-  const [theme, setTheme] = useState(
-    () => localStorage.getItem("pageTurnTheme") || "light",
-  );
+  const [theme, setTheme] = useState(() => {
+    const saved = localStorage.getItem("pageTurnTheme");
+    return THEMES.some((t) => t.id === saved) ? saved : "light";
+  });
 
   const [login, setLogin] = useState({
     email: "",
@@ -957,15 +980,15 @@ export default function App() {
 
             <button
               className="icon-btn theme-toggle"
-              onClick={() => setTheme(theme === "light" ? "dark" : "light")}
+              onClick={() => setTheme(isDarkTheme(theme) ? "light" : "dark")}
               title={
-                theme === "light"
-                  ? "Switch to dark mode"
-                  : "Switch to light mode"
+                isDarkTheme(theme)
+                  ? "Switch to light mode"
+                  : "Switch to dark mode"
               }
               aria-label="Toggle color theme"
             >
-              {theme === "light" ? <Moon size={17} /> : <Sun size={17} />}
+              {isDarkTheme(theme) ? <Sun size={17} /> : <Moon size={17} />}
             </button>
 
             <span className="today">
@@ -1090,7 +1113,7 @@ export default function App() {
               />
             </div>
 
-            <Charts books={books} borrows={borrows} />
+            <Charts books={books} borrows={borrows} fines={fines} />
 
             <div className="content-grid">
               <section className="panel">
@@ -1480,9 +1503,36 @@ export default function App() {
                 </div>
                 <div>
                   <dt>Theme</dt>
-                  <dd>{theme === "dark" ? "Dark" : "Light"}</dd>
+                  <dd>{THEMES.find((t) => t.id === theme)?.name}</dd>
                 </div>
               </dl>
+
+              <div className="theme-picker">
+                <span className="picker-label">Appearance</span>
+
+                <div className="theme-grid">
+                  {THEMES.map((t) => (
+                    <button
+                      type="button"
+                      key={t.id}
+                      className={
+                        theme === t.id ? "theme-card active" : "theme-card"
+                      }
+                      aria-pressed={theme === t.id}
+                      onClick={() => setTheme(t.id)}
+                    >
+                      <span
+                        className="swatch"
+                        style={{
+                          background: `linear-gradient(135deg, ${t.colors[0]}, ${t.colors[1]})`,
+                        }}
+                      />
+                      <b>{t.name}</b>
+                      <small>{t.dark ? "Dark" : "Light"}</small>
+                    </button>
+                  ))}
+                </div>
+              </div>
 
               <div className="profile-actions">
                 <button
@@ -1494,13 +1544,6 @@ export default function App() {
                   }}
                 >
                   <KeyRound size={16} /> Change password
-                </button>
-
-                <button
-                  className="secondary"
-                  onClick={() => setTheme(theme === "light" ? "dark" : "light")}
-                >
-                  {theme === "light" ? "Dark mode" : "Light mode"}
                 </button>
 
                 <button className="secondary" onClick={logout}>
@@ -2143,7 +2186,7 @@ export default function App() {
 }
 
 // DASHBOARD CHARTS (no extra library needed)
-function Charts({ books, borrows }) {
+function Charts({ books, borrows, fines }) {
   // 1) Books by category
   const byCategory = useMemo(() => {
     const map = {};
@@ -2214,130 +2257,306 @@ function Charts({ books, borrows }) {
   const C = 2 * Math.PI * R;
   let offset = 0;
 
+  // 4) Top borrowed books
+  const topBooks = useMemo(() => {
+    const map = {};
+    borrows.forEach((r) => {
+      map[r.book_title] = (map[r.book_title] || 0) + 1;
+    });
+    return Object.entries(map)
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 5);
+  }, [borrows]);
+
+  const maxTop = Math.max(1, ...topBooks.map((t) => t.count));
+
+  // 5) Borrowing by weekday (Monday to Sunday)
+  const weekdays = useMemo(() => {
+    const days = ["M", "T", "W", "T", "F", "S", "S"].map((label) => ({
+      label,
+      count: 0,
+    }));
+    borrows.forEach((r) => {
+      if (!r.issue_date) return;
+      const d = new Date(r.issue_date).getDay(); // 0 = Sunday
+      days[(d + 6) % 7].count += 1;
+    });
+    return days;
+  }, [borrows]);
+
+  const maxDay = Math.max(1, ...weekdays.map((d) => d.count));
+
+  // 6) Fines: paid and unpaid
+  const fineSplit = useMemo(() => {
+    const sum = (list) => list.reduce((n, f) => n + Number(f.amount || 0), 0);
+    const paid = sum(fines.filter((f) => f.status === "paid"));
+    const unpaid = sum(fines.filter((f) => f.status !== "paid"));
+    return { paid, unpaid, total: paid + unpaid };
+  }, [fines]);
+
+  const paidPct = fineSplit.total
+    ? Math.round((fineSplit.paid / fineSplit.total) * 100)
+    : 0;
+
   return (
-    <div className="charts-grid">
-      <section className="panel chart-card">
-        <div className="panel-head">
-          <div>
-            <h3>Books by category</h3>
-            <p>Total copies in each category</p>
+    <>
+      <div className="charts-grid">
+        <section className="panel chart-card">
+          <div className="panel-head">
+            <div>
+              <h3>Books by category</h3>
+              <p>Total copies in each category</p>
+            </div>
           </div>
-        </div>
 
-        {byCategory.length ? (
-          <div className="bar-list">
-            {byCategory.map((c, i) => (
-              <div className="bar-row" key={c.name}>
-                <span className="bar-label">{c.name}</span>
-                <div className="bar-track">
-                  <div
-                    className={`bar-fill bar-${i % 4}`}
-                    style={{ width: `${(c.count / maxCat) * 100}%` }}
-                  />
+          {byCategory.length ? (
+            <div className="bar-list">
+              {byCategory.map((c, i) => (
+                <div className="bar-row" key={c.name}>
+                  <span className="bar-label">{c.name}</span>
+                  <div className="bar-track">
+                    <div
+                      className={`bar-fill bar-${i % 4}`}
+                      style={{ width: `${(c.count / maxCat) * 100}%` }}
+                    />
+                  </div>
+                  <b className="bar-value">{c.count}</b>
                 </div>
-                <b className="bar-value">{c.count}</b>
-              </div>
+              ))}
+            </div>
+          ) : (
+            <p className="muted chart-empty">No books yet.</p>
+          )}
+        </section>
+
+        <section className="panel chart-card">
+          <div className="panel-head">
+            <div>
+              <h3>Books issued per month</h3>
+              <p>Last 6 months</p>
+            </div>
+          </div>
+
+          <svg viewBox={`0 0 ${W} ${H}`} className="line-chart" role="img">
+            <defs>
+              <linearGradient id="areaFill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" className="area-stop-top" />
+                <stop offset="100%" className="area-stop-bottom" />
+              </linearGradient>
+            </defs>
+
+            {[0, 0.5, 1].map((t) => (
+              <line
+                key={t}
+                x1="20"
+                x2={W - 20}
+                y1={H - 20 - t * (H - 44)}
+                y2={H - 20 - t * (H - 44)}
+                className="grid-line"
+              />
             ))}
-          </div>
-        ) : (
-          <p className="muted chart-empty">No books yet.</p>
-        )}
-      </section>
 
-      <section className="panel chart-card">
-        <div className="panel-head">
-          <div>
-            <h3>Books issued per month</h3>
-            <p>Last 6 months</p>
-          </div>
-        </div>
+            <path d={area} fill="url(#areaFill)" />
+            <path d={line} className="line-path" />
 
-        <svg viewBox={`0 0 ${W} ${H}`} className="line-chart" role="img">
-          <defs>
-            <linearGradient id="areaFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" className="area-stop-top" />
-              <stop offset="100%" className="area-stop-bottom" />
-            </linearGradient>
-          </defs>
-
-          {[0, 0.5, 1].map((t) => (
-            <line
-              key={t}
-              x1="20"
-              x2={W - 20}
-              y1={H - 20 - t * (H - 44)}
-              y2={H - 20 - t * (H - 44)}
-              className="grid-line"
-            />
-          ))}
-
-          <path d={area} fill="url(#areaFill)" />
-          <path d={line} className="line-path" />
-
-          {pts.map((p) => (
-            <g key={p.key}>
-              <circle cx={p.x} cy={p.y} r="4" className="line-dot" />
-              {p.count > 0 && (
-                <text x={p.x} y={p.y - 9} className="dot-label">
-                  {p.count}
+            {pts.map((p) => (
+              <g key={p.key}>
+                <circle cx={p.x} cy={p.y} r="4" className="line-dot" />
+                {p.count > 0 && (
+                  <text x={p.x} y={p.y - 9} className="dot-label">
+                    {p.count}
+                  </text>
+                )}
+                <text x={p.x} y={H - 4} className="axis-label">
+                  {p.label}
                 </text>
-              )}
-              <text x={p.x} y={H - 4} className="axis-label">
-                {p.label}
-              </text>
-            </g>
-          ))}
-        </svg>
-      </section>
-
-      <section className="panel chart-card">
-        <div className="panel-head">
-          <div>
-            <h3>Loan status</h3>
-            <p>All borrowing records</p>
-          </div>
-        </div>
-
-        <div className="donut-wrap">
-          <svg viewBox="0 0 100 100" className="donut" role="img">
-            <circle cx="50" cy="50" r={R} className="donut-bg" />
-            {totalLoans > 0 &&
-              status.map((x) => {
-                const len = (x.value / totalLoans) * C;
-                const el = (
-                  <circle
-                    key={x.label}
-                    cx="50"
-                    cy="50"
-                    r={R}
-                    className={`donut-seg ${x.cls}`}
-                    strokeDasharray={`${len} ${C - len}`}
-                    strokeDashoffset={-offset}
-                  />
-                );
-                offset += len;
-                return el;
-              })}
-            <text x="50" y="43" className="donut-total">
-              {totalLoans}
-            </text>
-            <text x="50" y="64" className="donut-sub">
-              loans
-            </text>
-          </svg>
-
-          <ul className="legend">
-            {status.map((x) => (
-              <li key={x.label}>
-                <span className={`legend-dot ${x.cls}`} />
-                {x.label}
-                <b>{x.value}</b>
-              </li>
+              </g>
             ))}
-          </ul>
-        </div>
-      </section>
-    </div>
+          </svg>
+        </section>
+
+        <section className="panel chart-card">
+          <div className="panel-head">
+            <div>
+              <h3>Loan status</h3>
+              <p>All borrowing records</p>
+            </div>
+          </div>
+
+          <div className="donut-wrap">
+            <svg viewBox="0 0 100 100" className="donut" role="img">
+              <circle cx="50" cy="50" r={R} className="donut-bg" />
+              {totalLoans > 0 &&
+                status.map((x) => {
+                  const len = (x.value / totalLoans) * C;
+                  const el = (
+                    <circle
+                      key={x.label}
+                      cx="50"
+                      cy="50"
+                      r={R}
+                      className={`donut-seg ${x.cls}`}
+                      strokeDasharray={`${len} ${C - len}`}
+                      strokeDashoffset={-offset}
+                    />
+                  );
+                  offset += len;
+                  return el;
+                })}
+              <text x="50" y="43" className="donut-total">
+                {totalLoans}
+              </text>
+              <text x="50" y="64" className="donut-sub">
+                loans
+              </text>
+            </svg>
+
+            <ul className="legend">
+              {status.map((x) => (
+                <li key={x.label}>
+                  <span className={`legend-dot ${x.cls}`} />
+                  {x.label}
+                  <b>{x.value}</b>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      </div>
+
+      <div className="charts-grid">
+        <section className="panel chart-card">
+          <div className="panel-head">
+            <div>
+              <h3>Most borrowed books</h3>
+              <p>Top 5 by number of loans</p>
+            </div>
+          </div>
+
+          {topBooks.length ? (
+            <div className="bar-list">
+              {topBooks.map((t, i) => (
+                <div className="bar-row" key={t.name}>
+                  <span className="bar-label" title={t.name}>
+                    {t.name}
+                  </span>
+                  <div className="bar-track">
+                    <div
+                      className={`bar-fill bar-${i % 4}`}
+                      style={{ width: `${(t.count / maxTop) * 100}%` }}
+                    />
+                  </div>
+                  <b className="bar-value">{t.count}</b>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="muted chart-empty">No borrowing yet.</p>
+          )}
+        </section>
+
+        <section className="panel chart-card">
+          <div className="panel-head">
+            <div>
+              <h3>Borrowing by weekday</h3>
+              <p>Which days are the busiest</p>
+            </div>
+          </div>
+
+          <svg viewBox={`0 0 ${W} ${H}`} className="line-chart" role="img">
+            <defs>
+              <linearGradient id="barFill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" className="bar-stop-top" />
+                <stop offset="100%" className="bar-stop-bottom" />
+              </linearGradient>
+            </defs>
+
+            {[0, 0.5, 1].map((t) => (
+              <line
+                key={t}
+                x1="20"
+                x2={W - 20}
+                y1={H - 20 - t * (H - 44)}
+                y2={H - 20 - t * (H - 44)}
+                className="grid-line"
+              />
+            ))}
+
+            {weekdays.map((d, i) => {
+              const slot = (W - 40) / 7;
+              const h = (d.count / maxDay) * (H - 44);
+              const x = 20 + slot * i + (slot - 22) / 2;
+
+              return (
+                <g key={i}>
+                  <rect
+                    x={x}
+                    y={H - 20 - h}
+                    width="22"
+                    height={d.count ? Math.max(h, 3) : 0}
+                    rx="6"
+                    className="col-bar"
+                  />
+                  {d.count > 0 && (
+                    <text x={x + 11} y={H - 20 - h - 5} className="dot-label">
+                      {d.count}
+                    </text>
+                  )}
+                  <text x={x + 11} y={H - 4} className="axis-label">
+                    {d.label}
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
+        </section>
+
+        <section className="panel chart-card">
+          <div className="panel-head">
+            <div>
+              <h3>Fines overview</h3>
+              <p>Paid and unpaid amounts</p>
+            </div>
+          </div>
+
+          {fineSplit.total > 0 ? (
+            <div className="stack-wrap">
+              <div className="stack-total">
+                ₹{fineSplit.total.toFixed(2)}
+                <small>{paidPct}% collected</small>
+              </div>
+
+              <div className="stack-bar">
+                <span
+                  className="stack-seg paid"
+                  style={{ width: `${paidPct}%` }}
+                />
+                <span
+                  className="stack-seg unpaid"
+                  style={{ width: `${100 - paidPct}%` }}
+                />
+              </div>
+
+              <ul className="legend">
+                <li>
+                  <span className="legend-dot dot-paid" />
+                  Paid
+                  <b>₹{fineSplit.paid.toFixed(2)}</b>
+                </li>
+                <li>
+                  <span className="legend-dot dot-unpaid" />
+                  Unpaid
+                  <b>₹{fineSplit.unpaid.toFixed(2)}</b>
+                </li>
+              </ul>
+            </div>
+          ) : (
+            <p className="muted chart-empty">No fines yet.</p>
+          )}
+        </section>
+      </div>
+    </>
   );
 }
 
