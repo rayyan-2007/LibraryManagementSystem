@@ -3328,3 +3328,32 @@ tbody tr:hover .empty,
   background: var(--grad-primary);
   box-shadow: 0 6px 16px -6px var(--glow-green);
 }
+
+
+/* Reservation page */
+.reservations-panel .reservation-status--ready {
+  color: var(--ok);
+  background: var(--ok-bg);
+}
+
+.reservations-panel .reservation-status--waiting {
+  color: var(--warn);
+  background: var(--warn-bg);
+}
+
+.reservations-panel .reservation-status--closed {
+  color: var(--subtle);
+  background: var(--surface-2);
+}
+
+.reservations-panel .reservation-cancel {
+  color: var(--bad);
+  border-color: var(--bad);
+  background: var(--bad-bg);
+}
+
+.reservations-panel .reservation-cancel:hover {
+  color: #fff;
+  border-color: var(--bad);
+  background: var(--bad);
+}
