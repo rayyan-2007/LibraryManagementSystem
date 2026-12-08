@@ -25,7 +25,8 @@ app.use(
   cors({
     origin(origin, callback) {
       // Requests without an Origin header include server-to-server and CLI health checks.
-      if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+      if (!origin || allowedOrigins.includes(origin))
+        return callback(null, true);
       return callback(new Error("Origin is not allowed by CORS."));
     },
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
@@ -56,6 +57,7 @@ app.use(
 app.use("/api/auth", require("./routes/auth"));
 app.use("/api/books", require("./routes/books"));
 app.use("/api/borrows", require("./routes/borrows"));
+app.use("/api/reservations", require("./routes/reservations")); // NEW
 
 app.use((req, res) => {
   res.status(404).json({ message: "API route not found." });
@@ -71,7 +73,8 @@ app.use((err, req, res, next) => {
         ? status === 403
           ? "This website is not allowed to access the API."
           : "Something went wrong on the server."
-        : err.message || "Server error. Check your input and database configuration.",
+        : err.message ||
+          "Server error. Check your input and database configuration.",
   });
 });
 

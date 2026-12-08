@@ -156,6 +156,12 @@ router.post("/", staffOnly, async (req, res, next) => {
       [Number(book_id), Number(user_id), req.user.id, due_date],
     );
 
+    // NEW: close the student's reservation for this book
+    await conn.execute(
+      "UPDATE reservations SET status = 'fulfilled' WHERE book_id = ? AND user_id = ? AND status = 'active'",
+      [Number(book_id), Number(user_id)],
+    );
+
     await conn.commit();
 
     res.status(201).json({
