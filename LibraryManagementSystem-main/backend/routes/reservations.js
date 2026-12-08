@@ -57,11 +57,7 @@ router.post("/", async (req, res, next) => {
       return res.status(404).json({ message: "Book not found." });
     }
 
-    if (books[0].available_copies > 0) {
-      return res.status(409).json({
-        message: "Copies are available now. Ask the librarian to issue it.",
-      });
-    }
+    // In-stock books can be pre-booked; out-of-stock books join the queue.
 
     const [loan] = await db.execute(
       "SELECT id FROM borrow_records WHERE book_id = ? AND user_id = ? AND status = 'issued'",

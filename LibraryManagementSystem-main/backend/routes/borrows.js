@@ -136,6 +136,23 @@ router.post("/", staffOnly, async (req, res, next) => {
       });
     }
 
+    const [nextReservations] = await conn.execute(
+      `SELECT user_id FROM reservations
+       WHERE book_id = ? AND status = 'active'
+       ORDER BY id ASC LIMIT 1`,
+      [Number(book_id)],
+    );
+
+    if (
+      nextReservations.length &&
+      Number(nextReservations[0].user_id) !== Number(user_id)
+    ) {
+      await conn.rollback();
+      return res.status(409).json({
+        message: "This book is reserved for the next student in the queue.",
+      });
+    }
+
     if (books[0].available_copies < 1) {
       await conn.rollback();
 
