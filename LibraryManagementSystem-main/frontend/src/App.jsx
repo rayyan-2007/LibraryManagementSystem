@@ -292,6 +292,7 @@ export default function App() {
   const [members, setMembers] = useState([]);
   const [borrows, setBorrows] = useState([]);
   const [fines, setFines] = useState([]);
+  const [reservations, setReservations] = useState([]);
   const [categories, setCategories] = useState([]);
   const [fineRule, setFineRule] = useState(null);
 
@@ -394,13 +395,14 @@ export default function App() {
     setBusy(true);
 
     try {
-      const [b, c, br, f, rule] = await Promise.all([
+      const [b, c, br, f, rule, res] = await Promise.all([
         request("/books", { token }),
         request("/books/categories", { token }),
         request("/borrows", { token }),
         request("/borrows/fines", { token }),
         // optional: do not break the page if the backend is older
         request("/borrows/fine-rule", { token }).catch(() => null),
+        request("/reservations", { token }).catch(() => []),
       ]);
 
       setFineRule(rule);
@@ -408,6 +410,7 @@ export default function App() {
       setCategories(c);
       setBorrows(br);
       setFines(f);
+      setReservations(res);
 
       if (staff) {
         const m = await request("/auth/members", { token });
@@ -459,6 +462,7 @@ export default function App() {
     setMembers([]);
     setBorrows([]);
     setFines([]);
+    setReservations([]);
   };
 
   // SAVE BOOK
@@ -549,6 +553,34 @@ export default function App() {
       setIssueForm(emptyIssueForm);
 
       flash("Book issued successfully.");
+      await load();
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  // RESERVE A BOOK
+  const reserveBook = async (bookId) => {
+    try {
+      await request("/reservations", {
+        token,
+        method: "POST",
+        body: JSON.stringify({ book_id: bookId }),
+      });
+      setModal("");
+      flash("Book reserved. We will keep your place in the queue.");
+      await load();
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  // CANCEL A RESERVATION
+  const cancelReservation = async (id) => {
+    if (!window.confirm("Cancel this reservation?")) return;
+    try {
+      await request(`/reservations/${id}`, { token, method: "DELETE" });
+      flash("Reservation cancelled.");
       await load();
     } catch (e) {
       fail(e);
@@ -890,6 +922,7 @@ export default function App() {
     ["books", "Books", Library],
     ...(admin ? [["members", "Members", Users]] : []),
     ["borrows", staff ? "Issue & returns" : "My borrowing", ArrowLeftRight],
+    ["reservations", "Reservations", Clock],
     ["fines", "Fine Management", Receipt],
     ["profile", "My profile", User],
   ];
@@ -899,6 +932,7 @@ export default function App() {
     books: "Book collection",
     members: "Library members",
     borrows: staff ? "Issue & returns" : "My borrowing",
+    reservations: "Reservations",
     fines: "Fine Management",
     profile: "My profile",
   }[page];
@@ -1513,6 +1547,78 @@ export default function App() {
           </section>
         )}
 
+        {/* RESERVATIONS */}
+        {page === "reservations" && (
+          <section className="panel page-panel">
+            <div className="panel-head">
+              <div>
+                <h3>
+                  {staff ? "Reservation queue" : "My reservations"}{" "}
+                  <span className="count">{reservations.length}</span>
+                </h3>
+                <p>
+                  {staff
+                    ? "Students waiting for books that are not available."
+                    : "Books you are waiting for."}
+                </p>
+              </div>
+            </div>
+
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>BOOK</th>
+                    {staff && <th>MEMBER</th>}
+                    <th>RESERVED ON</th>
+                    <th>QUEUE</th>
+                    <th>STATUS</th>
+                    <th>ACTION</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {reservations.length === 0 && (
+                    <tr>
+                      <td colSpan={staff ? 6 : 5}>No reservations yet.</td>
+                    </tr>
+                  )}
+                  {reservations.map((r) => (
+                    <tr key={r.id}>
+                      <td>
+                        <b>{r.book_title}</b>
+                        <small className="subline">{r.author}</small>
+                      </td>
+                      {staff && <td>{r.member_name}</td>}
+                      <td>{date(r.created_at)}</td>
+                      <td>
+                        {r.status === "active" ? `#${r.queue_position}` : "—"}
+                      </td>
+                      <td>
+                        <span className="status">
+                          {r.status === "active" &&
+                          Number(r.available_copies) > 0
+                            ? "Ready to collect"
+                            : r.status}
+                        </span>
+                      </td>
+                      <td>
+                        {r.status === "active" && (
+                          <button
+                            className="return-btn"
+                            onClick={() => cancelReservation(r.id)}
+                          >
+                            Cancel
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+
         {/* MY PROFILE */}
         {page === "profile" && (
           <>
@@ -1890,6 +1996,16 @@ export default function App() {
                       }}
                     >
                       Edit book
+                    </button>
+                  )}
+
+                  {!staff && Number(viewBook.available_copies) < 1 && (
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() => reserveBook(viewBook.id)}
+                    >
+                      Reserve this book
                     </button>
                   )}
 
