@@ -1558,7 +1558,7 @@ export default function App() {
                 </h3>
                 <p>
                   {staff
-                    ? "Students waiting for books that are not available."
+                    ? "Students who have reserved books."
                     : "Books you are waiting for."}
                 </p>
               </div>
@@ -1594,11 +1594,22 @@ export default function App() {
                         {r.status === "active" ? `#${r.queue_position}` : "—"}
                       </td>
                       <td>
-                        <span className="status">
-                          {r.status === "active" &&
-                          Number(r.available_copies) > 0
-                            ? "Ready to collect"
-                            : r.status}
+                        <span
+                          className={`status ${
+                            r.status !== "active"
+                              ? "returned"
+                              : Number(r.available_copies) > 0 &&
+                                  Number(r.queue_position) === 1
+                                ? "available"
+                                : "issued"
+                          }`}
+                        >
+                          {r.status !== "active"
+                            ? r.status
+                            : Number(r.available_copies) > 0 &&
+                                Number(r.queue_position) === 1
+                              ? "Ready to collect"
+                              : "Waiting"}
                         </span>
                       </td>
                       <td>
@@ -1999,15 +2010,22 @@ export default function App() {
                     </button>
                   )}
 
-                  {!staff && Number(viewBook.available_copies) < 1 && (
-                    <button
-                      type="button"
-                      className="secondary"
-                      onClick={() => reserveBook(viewBook.id)}
-                    >
-                      Reserve this book
-                    </button>
-                  )}
+                  {!staff &&
+                    !reservations.some(
+                      (r) =>
+                        Number(r.book_id) === Number(viewBook.id) &&
+                        r.status === "active",
+                    ) && (
+                      <button
+                        type="button"
+                        className="secondary"
+                        onClick={() => reserveBook(viewBook.id)}
+                      >
+                        {Number(viewBook.available_copies) > 0
+                          ? "Pre-book this book"
+                          : "Reserve this book"}
+                      </button>
+                    )}
 
                   <button
                     type="button"
